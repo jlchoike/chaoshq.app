@@ -705,7 +705,12 @@ function AuthenticatedApp() {
                     </View>
                   ) : null}
                 </View>
-                <Text style={[styles.mobileNavLabel, active && styles.mobileNavLabelActive]}>{item.label}</Text>
+                <Text
+                  style={[styles.mobileNavLabel, active && styles.mobileNavLabelActive]}
+                  numberOfLines={1}
+                >
+                  {item.label}
+                </Text>
               </Pressable>
             );
           })}
