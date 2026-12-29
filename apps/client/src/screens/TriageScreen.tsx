@@ -12,9 +12,16 @@ import { COLORS } from '../theme';
 import type { HouseholdEvent, TriageDiff, TriageSourceType } from '../types';
 import { formatReadableDate, formatTime12h } from '../utils/schedule';
 
+import { GoogleAuthorizeButton } from '../components/GoogleAuthorizeButton';
+
 interface TriageScreenProps {
   diffs: TriageDiff[];
   events: HouseholdEvent[];
+  workspaceAuthorized: boolean;
+  workspaceBusy: boolean;
+  onAuthorizeWorkspace: () => Promise<void>;
+  onPullGoogleCalendar: () => Promise<void>;
+  onPullGoogleTasks: () => Promise<void>;
   onIngestRaw: (rawInput: string, sourceType: TriageSourceType) => Promise<void>;
   onResolveDiff: (
     diff: TriageDiff,
@@ -33,6 +40,11 @@ const SOURCES: { id: TriageSourceType; label: string }[] = [
 export const TriageScreen: React.FC<TriageScreenProps> = ({
   diffs,
   events,
+  workspaceAuthorized,
+  workspaceBusy,
+  onAuthorizeWorkspace,
+  onPullGoogleCalendar,
+  onPullGoogleTasks,
   onIngestRaw,
   onResolveDiff,
 }) => {
@@ -63,8 +75,37 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
       <View>
         <Text style={styles.pageTitle}>Triage Firewall</Text>
         <Text style={styles.pageSubtitle}>
-          Every SMS paste, flyer, .ics update, or paper note lands here first — nothing touches your schedule without approval.
+          Every SMS paste, flyer, .ics update, or Google Calendar pull lands here first — nothing touches your schedule without approval.
         </Text>
+      </View>
+
+      <View style={styles.card}>
+        <View style={[styles.cardHeaderRow, { flexWrap: 'wrap', gap: 10, marginBottom: 0 }]}>
+          <View style={{ flex: 1, minWidth: 220 }}>
+            <Text style={styles.cardTitle}>Google Calendar & Tasks Sync</Text>
+            <Text style={styles.pageSubtitle}>
+              Pull upcoming Google Calendar events into Triage or import open Google Tasks.
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            {!workspaceAuthorized ? (
+              <GoogleAuthorizeButton onPress={onAuthorizeWorkspace} disabled={workspaceBusy} />
+            ) : (
+              <>
+                <Pressable style={styles.darkBtn} onPress={onPullGoogleCalendar} disabled={workspaceBusy}>
+                  <Ionicons name="sync-outline" size={15} color="#FFFFFF" />
+                  <Text style={styles.btnWhiteText}>
+                    {workspaceBusy ? 'Syncing...' : 'Pull Calendar → Triage'}
+                  </Text>
+                </Pressable>
+                <Pressable style={styles.secondaryBtn} onPress={onPullGoogleTasks} disabled={workspaceBusy}>
+                  <Ionicons name="checkbox-outline" size={15} color={COLORS.inkPrimary} />
+                  <Text style={styles.secondaryBtnText}>Pull Google Tasks</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        </View>
       </View>
 
       <View style={[styles.grid, isWide && styles.gridWide]}>

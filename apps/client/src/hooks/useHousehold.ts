@@ -2,7 +2,22 @@ import { useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, signInWithGooglePopup, signOutUser } from '../firebase';
 import { buildSampleData } from '../sampleData';
+import type { WorkspaceMutationRequest } from '../components/WorkspaceConfirmModal';
+import {
+  clearAccessToken,
+  getAccessToken,
+  hasValidAccessToken,
+  revokeAccessToken,
+} from '../services/googleAuth';
 import { householdStore } from '../services/householdStore';
+import {
+  mapGoogleEventToTriageDraft,
+  mapGoogleTaskToHouseholdTask,
+  pullGoogleCalendarEvents,
+  pullGoogleTasks,
+  pushEventToGoogleCalendar,
+  pushTaskToGoogleTasks,
+} from '../services/workspaceSync';
 import type {
   HouseholdEvent,
   HouseholdTask,
@@ -12,11 +27,20 @@ import type {
   TriageSourceType,
 } from '../types';
 
-export function useHousehold(selectedDate: string, onToast: (msg: string) => void, onQueuedTriage: () => void) {
+export function useHousehold(
+  selectedDate: string,
+  onToast: (msg: string) => void,
+  onQueuedTriage: () => void
+) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [needsExternalBrowser, setNeedsExternalBrowser] = useState(false);
+
+  const [workspaceAuthorized, setWorkspaceAuthorized] = useState(false);
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [pendingMutation, setPendingMutation] = useState<WorkspaceMutationRequest | null>(null);
 
   const sample = useMemo(() => buildSampleData('preview'), []);
   const [events, setEvents] = useState<HouseholdEvent[]>(sample.events);
@@ -34,6 +58,8 @@ export function useHousehold(selectedDate: string, onToast: (msg: string) => voi
       setAuthReady(true);
 
       if (!currentUser) {
+        clearAccessToken();
+        setWorkspaceAuthorized(false);
         const preview = buildSampleData('preview');
         setEvents(preview.events);
         setTasks(preview.tasks);
@@ -69,15 +95,27 @@ export function useHousehold(selectedDate: string, onToast: (msg: string) => voi
     return auth.currentUser;
   };
 
+  const handleWorkspaceFailure = (err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    setWorkspaceAuthorized(hasValidAccessToken());
+    setWorkspaceError(msg);
+  };
+
   return {
     user,
     authReady,
     authError,
     needsExternalBrowser,
+    workspaceAuthorized,
+    workspaceBusy,
+    workspaceError,
+    pendingMutation,
     events,
     tasks,
     triageDiffs,
     reminderPrefs,
+
+    dismissWorkspaceError: () => setWorkspaceError(null),
 
     signIn: async () => {
       const res = await signInWithGooglePopup();
@@ -88,7 +126,134 @@ export function useHousehold(selectedDate: string, onToast: (msg: string) => voi
         onToast('Signed in with Google.');
       }
     },
-    signOut: signOutUser,
+    signOut: async () => {
+      revokeAccessToken();
+      setWorkspaceAuthorized(false);
+      await signOutUser();
+    },
+
+    authorizeWorkspace: async () => {
+      setWorkspaceError(null);
+      setWorkspaceBusy(true);
+      try {
+        await getAccessToken({ interactive: true });
+        setWorkspaceAuthorized(true);
+        onToast('Google Calendar & Tasks authorized.');
+      } catch (err) {
+        handleWorkspaceFailure(err);
+      } finally {
+        setWorkspaceBusy(false);
+      }
+    },
+
+    pullFromGoogleCalendar: async () => {
+      const u = await ensureSignedIn();
+      if (!u) return;
+      setWorkspaceError(null);
+      setWorkspaceBusy(true);
+      try {
+        const items = await pullGoogleCalendarEvents(14);
+        setWorkspaceAuthorized(hasValidAccessToken());
+        const nowIso = new Date().toISOString();
+        const existingTitles = new Set(
+          [...events.map((e) => `${e.date}|${e.title}`), ...triageDiffs.map((d) => `${d.proposedDate}|${d.proposedTitle}`)]
+        );
+        const drafts = items
+          .map((item) => mapGoogleEventToTriageDraft(item, u.uid, nowIso))
+          .filter((d) => !existingTitles.has(`${d.proposedDate}|${d.proposedTitle}`));
+
+        if (drafts.length === 0) {
+          onToast('Google Calendar is up to date — no new events to triage.');
+          return;
+        }
+        const added = await householdStore.enqueueTriageDrafts(drafts);
+        onQueuedTriage();
+        onToast(`Queued ${added} Google Calendar ${added === 1 ? 'event' : 'events'} in Triage Firewall.`);
+      } catch (err) {
+        handleWorkspaceFailure(err);
+      } finally {
+        setWorkspaceBusy(false);
+      }
+    },
+
+    pullFromGoogleTasks: async () => {
+      const u = await ensureSignedIn();
+      if (!u) return;
+      setWorkspaceError(null);
+      setWorkspaceBusy(true);
+      try {
+        const items = await pullGoogleTasks();
+        setWorkspaceAuthorized(hasValidAccessToken());
+        const nowIso = new Date().toISOString();
+        const existingTitles = new Set(tasks.map((t) => t.title.toLowerCase()));
+        let added = 0;
+        for (const item of items) {
+          const mapped = mapGoogleTaskToHouseholdTask(item, u.uid, selectedDate, nowIso);
+          if (!existingTitles.has(mapped.title.toLowerCase())) {
+            const { ownerId: _o, createdAt: _c, updatedAt: _u, ...draft } = mapped;
+            await householdStore.createTask(u.uid, draft);
+            added += 1;
+          }
+        }
+        onToast(
+          added > 0
+            ? `Imported ${added} open ${added === 1 ? 'task' : 'tasks'} from Google Tasks.`
+            : 'Google Tasks is up to date.'
+        );
+      } catch (err) {
+        handleWorkspaceFailure(err);
+      } finally {
+        setWorkspaceBusy(false);
+      }
+    },
+
+    requestPushEventToCalendar: (event: HouseholdEvent) => {
+      setWorkspaceError(null);
+      setPendingMutation({
+        actionLabel: 'Create event in Google Calendar (primary)',
+        targetTitle: `${event.title} (${event.date} ${event.startTime}–${event.endTime})`,
+        affectedCount: 1,
+        detail:
+          'This will insert this ChaosHQ event (including any attached logistics chips in the description) into your primary Google Calendar.',
+        onConfirm: async () => {
+          await pushEventToGoogleCalendar(event, reminderPrefs.timezone || 'America/Detroit');
+          setWorkspaceAuthorized(hasValidAccessToken());
+          onToast(`Synced "${event.title}" to Google Calendar.`);
+        },
+      });
+    },
+
+    requestPushTaskToGoogleTasks: (task: HouseholdTask) => {
+      setWorkspaceError(null);
+      setPendingMutation({
+        actionLabel: 'Create task in Google Tasks (@default)',
+        targetTitle: task.title,
+        affectedCount: 1,
+        detail:
+          'This will create a task in your default Google Tasks list, including the ⏰ reminder time note if pinned.',
+        onConfirm: async () => {
+          await pushTaskToGoogleTasks(task);
+          setWorkspaceAuthorized(hasValidAccessToken());
+          onToast(`Synced "${task.title}" to Google Tasks.`);
+        },
+      });
+    },
+
+    confirmWorkspaceMutation: async () => {
+      if (!pendingMutation) return;
+      setWorkspaceBusy(true);
+      try {
+        await pendingMutation.onConfirm();
+        setPendingMutation(null);
+      } catch (err) {
+        handleWorkspaceFailure(err);
+        setPendingMutation(null);
+      } finally {
+        setWorkspaceBusy(false);
+      }
+    },
+
+    cancelWorkspaceMutation: () => setPendingMutation(null),
 
     seedSampleWeek: async () => {
       const u = await ensureSignedIn();

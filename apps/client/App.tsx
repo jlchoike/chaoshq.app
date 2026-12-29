@@ -14,9 +14,11 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { getStandaloneUrl, isEmbeddedPreview } from './src/firebase';
 import { useHousehold } from './src/hooks/useHousehold';
+import { initGoogleAuth } from './src/services/googleAuth';
 import { COLORS } from './src/theme';
 import type { NavTab } from './src/types';
 import { formatDateISO } from './src/utils/schedule';
+import { WorkspaceConfirmModal } from './src/components/WorkspaceConfirmModal';
 import { BoardScreen } from './src/screens/BoardScreen';
 import { TriageScreen } from './src/screens/TriageScreen';
 import { PaperBridgeScreen } from './src/screens/PaperBridgeScreen';
@@ -37,7 +39,7 @@ export default function App() {
 
   const household = useHousehold(selectedDate, showToast, () => setActiveTab('triage'));
 
-  // Inject Paper Bridge @media print CSS on Web
+  // Inject Paper Bridge @media print CSS and Google Identity Services (GSI) script on Web
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     document.title = 'ChaosHQ — Household Triage, Schedule & Paper Bridge';
@@ -46,12 +48,26 @@ export default function App() {
     styleEl.textContent = `
       @media print {
         body { background: #ffffff !important; }
-        #top-header, #mobile-nav, #preview-banner, #auth-alert, #paper-no-print-header, #paper-no-print-intake, #toast-bar {
+        #top-header, #mobile-nav, #preview-banner, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #toast-bar {
           display: none !important;
         }
       }
     `;
     document.head.appendChild(styleEl);
+
+    let scriptEl = document.getElementById('google-gsi-client') as HTMLScriptElement | null;
+    if (!scriptEl) {
+      scriptEl = document.createElement('script');
+      scriptEl.id = 'google-gsi-client';
+      scriptEl.src = 'https://accounts.google.com/gsi/client';
+      scriptEl.async = true;
+      scriptEl.defer = true;
+      scriptEl.onload = () => initGoogleAuth();
+      document.head.appendChild(scriptEl);
+    } else {
+      initGoogleAuth();
+    }
+
     return () => styleEl.remove();
   }, []);
 
@@ -136,13 +152,22 @@ export default function App() {
         contentContainerStyle={[styles.mainContainer, !isDesktop && { paddingBottom: 92 }]}
       >
         {(household.authError || household.needsExternalBrowser) && (
-          <View style={styles.alertBanner} nativeID="auth-alert">
+          <View style={styles.alertBanner} nativeID="auth-alert" role="alert">
             <Text style={styles.alertText}>
               {household.authError || 'Open ChaosHQ in a standalone browser window to complete Google Sign-In.'}
             </Text>
             <Pressable style={styles.triageBtn} onPress={openStandalone}>
               <Ionicons name="open-outline" size={14} color="#FFFFFF" />
               <Text style={styles.primaryBtnText}>Open in Browser to Sign In</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {household.workspaceError && (
+          <View style={styles.alertBanner} nativeID="workspace-alert" role="alert">
+            <Text style={styles.alertText}>{household.workspaceError}</Text>
+            <Pressable style={styles.secondaryBtn} onPress={household.dismissWorkspaceError}>
+              <Text style={styles.secondaryBtnText}>Dismiss</Text>
             </Pressable>
           </View>
         )}
@@ -193,6 +218,8 @@ export default function App() {
             onCreateTask={household.createTask}
             onToggleTask={household.toggleTask}
             onDeleteTask={household.deleteTask}
+            onPushEventToCalendar={household.requestPushEventToCalendar}
+            onPushTaskToGoogleTasks={household.requestPushTaskToGoogleTasks}
             onToast={showToast}
           />
         )}
@@ -201,6 +228,11 @@ export default function App() {
           <TriageScreen
             diffs={household.triageDiffs}
             events={household.events}
+            workspaceAuthorized={household.workspaceAuthorized}
+            workspaceBusy={household.workspaceBusy}
+            onAuthorizeWorkspace={household.authorizeWorkspace}
+            onPullGoogleCalendar={household.pullFromGoogleCalendar}
+            onPullGoogleTasks={household.pullFromGoogleTasks}
             onIngestRaw={household.ingestRaw}
             onResolveDiff={household.resolveDiff}
           />
@@ -223,6 +255,13 @@ export default function App() {
           />
         )}
       </ScrollView>
+
+      <WorkspaceConfirmModal
+        request={household.pendingMutation}
+        busy={household.workspaceBusy}
+        onCancel={household.cancelWorkspaceMutation}
+        onConfirm={household.confirmWorkspaceMutation}
+      />
 
       {!isDesktop && (
         <View style={styles.mobileNav} nativeID="mobile-nav">

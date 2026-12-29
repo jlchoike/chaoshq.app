@@ -300,4 +300,17 @@ export const householdStore = {
       handleFirestoreError(err, OperationType.WRITE, 'events');
     }
   },
+
+  async enqueueTriageDrafts(drafts: Omit<TriageDiff, 'id'>[]): Promise<number> {
+    let added = 0;
+    try {
+      for (const draft of drafts) {
+        await addDoc(collection(db, 'triage_diffs'), draft);
+        added += 1;
+      }
+      return added;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'triage_diffs');
+    }
+  },
 };

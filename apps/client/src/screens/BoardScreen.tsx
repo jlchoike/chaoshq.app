@@ -45,6 +45,8 @@ interface BoardScreenProps {
   onCreateTask: (draft: Omit<HouseholdTask, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   onToggleTask: (task: HouseholdTask) => Promise<void>;
   onDeleteTask: (taskId: string) => Promise<void>;
+  onPushEventToCalendar: (event: HouseholdEvent) => void;
+  onPushTaskToGoogleTasks: (task: HouseholdTask) => void;
   onToast: (msg: string) => void;
 }
 
@@ -65,6 +67,8 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   onCreateTask,
   onToggleTask,
   onDeleteTask,
+  onPushEventToCalendar,
+  onPushTaskToGoogleTasks,
   onToast,
 }) => {
   const { width } = useWindowDimensions();
@@ -294,6 +298,13 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                           <Text style={styles.catBadgeText}>Private</Text>
                         </View>
                       )}
+                      <Pressable
+                        style={styles.iconBtn}
+                        onPress={() => onPushEventToCalendar(ev)}
+                        accessibilityLabel={`Push ${ev.title} to Google Calendar`}
+                      >
+                        <Ionicons name="cloud-upload-outline" size={15} color={COLORS.slate} />
+                      </Pressable>
                       <Pressable style={styles.iconBtn} onPress={() => onDeleteEvent(ev.id)}>
                         <Ionicons name="trash-outline" size={15} color={COLORS.inkMuted} />
                       </Pressable>
@@ -379,6 +390,13 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                         {task.assignee ? <Text style={styles.mutedSmall}>{task.assignee}</Text> : null}
                       </View>
                     </View>
+                    <Pressable
+                      style={styles.iconBtn}
+                      onPress={() => onPushTaskToGoogleTasks(task)}
+                      accessibilityLabel={`Push ${task.title} to Google Tasks`}
+                    >
+                      <Ionicons name="cloud-upload-outline" size={14} color={COLORS.slate} />
+                    </Pressable>
                     <Pressable style={styles.iconBtn} onPress={() => onDeleteTask(task.id)}>
                       <Ionicons name="trash-outline" size={14} color={COLORS.inkMuted} />
                     </Pressable>
