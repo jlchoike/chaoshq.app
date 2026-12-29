@@ -16,7 +16,7 @@ export function addDays(isoDate: string, delta: number): string {
 export function getWeekStart(isoDate: string): string {
   const [y, m, d] = isoDate.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
-  const dayOfWeek = dt.getDay(); // 0 = Sun
+  const dayOfWeek = dt.getDay();
   const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   dt.setDate(dt.getDate() + mondayOffset);
   return formatDateISO(dt);
@@ -105,6 +105,5 @@ export function isWithinQuietHours(nowHHMM: string, quietStart: string, quietEnd
   if (quietStart <= quietEnd) {
     return nowHHMM >= quietStart && nowHHMM <= quietEnd;
   }
-  // Overnight quiet window (e.g., 21:30–06:30)
   return nowHHMM >= quietStart || nowHHMM <= quietEnd;
 }

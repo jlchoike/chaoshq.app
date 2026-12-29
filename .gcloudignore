@@ -1,7 +1,12 @@
 .git/
 .env*
-.next/cache/
-node_modules/.cache/
+apps/client/node_modules/
+apps/client/.expo/
+apps/api/
+apps/client/src/
+apps/client/App.tsx
+apps/client/package.json
+apps/client/bun.lock
 .cache/
 .turbo/
 coverage/

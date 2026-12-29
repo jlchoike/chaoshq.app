@@ -1,7 +1,8 @@
+import { Platform } from 'react-native';
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
+import firebaseConfig from '../../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -58,6 +59,7 @@ export function handleFirestoreError(
 }
 
 export function isEmbeddedPreview(): boolean {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
   try {
     return window.self !== window.top;
   } catch {
@@ -66,6 +68,7 @@ export function isEmbeddedPreview(): boolean {
 }
 
 export function getStandaloneUrl(): string {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return '';
   const url = new URL(window.location.href);
   if (url.hostname === '127.0.0.1') {
     url.hostname = 'localhost';
@@ -73,12 +76,18 @@ export function getStandaloneUrl(): string {
   return url.toString();
 }
 
-export async function signInWithGooglePopup(): Promise<{ ok: boolean; needsExternalBrowser?: boolean; error?: string }> {
-  const standaloneUrl = new URL(window.location.href);
-  if (standaloneUrl.hostname === '127.0.0.1') {
-    standaloneUrl.hostname = 'localhost';
-    window.location.replace(standaloneUrl.toString());
-    return { ok: false };
+export async function signInWithGooglePopup(): Promise<{
+  ok: boolean;
+  needsExternalBrowser?: boolean;
+  error?: string;
+}> {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const standaloneUrl = new URL(window.location.href);
+    if (standaloneUrl.hostname === '127.0.0.1') {
+      standaloneUrl.hostname = 'localhost';
+      window.location.replace(standaloneUrl.toString());
+      return { ok: false };
+    }
   }
 
   try {

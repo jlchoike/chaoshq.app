@@ -1,5 +1,5 @@
-import type { HouseholdEvent, HouseholdTask, ReminderPreferences, TriageDiff } from '../types';
-import { addDays, formatDateISO } from './utils/intakeParser';
+import type { HouseholdEvent, HouseholdTask, ReminderPreferences, TriageDiff } from './types';
+import { addDays, formatDateISO } from './utils/schedule';
 
 export function buildSampleData(ownerId = 'preview'): {
   events: HouseholdEvent[];
@@ -46,7 +46,7 @@ export function buildSampleData(ownerId = 'preview'): {
       visibility: 'private_busy',
       source: 'manual',
       logisticsChips: [],
-      notes: 'Hidden from Copy Day external summary by default.',
+      notes: 'Excluded from Copy Day external summary.',
       createdAt: nowIso,
       updatedAt: nowIso,
     },
@@ -81,7 +81,7 @@ export function buildSampleData(ownerId = 'preview'): {
       visibility: 'family_shared',
       source: 'flyer',
       logisticsChips: [
-        { id: 'c6', type: 'bring', label: 'Tri-fold poster & volcano kit', assignee: 'Jamie', claimed: true },
+        { id: 'c6', type: 'bring', label: 'Tri-fold poster & kit', assignee: 'Jamie', claimed: true },
         { id: 'c7', type: 'snack', label: '24 apple slices', assignee: '', claimed: false },
       ],
       notes: 'Tables assigned alphabetically by last name.',
@@ -91,7 +91,7 @@ export function buildSampleData(ownerId = 'preview'): {
     {
       id: 'sample-ev-5',
       ownerId,
-      title: 'Saturday Morning Match vs. Saline',
+      title: 'Saturday Match vs. Saline',
       date: day3,
       startTime: '10:00',
       endTime: '11:30',

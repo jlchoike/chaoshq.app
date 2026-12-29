@@ -1,0 +1,962 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { COLORS } from '../theme';
+import type {
+  ChipType,
+  EventCategory,
+  HouseholdEvent,
+  HouseholdTask,
+  LogisticsChip,
+  NavTab,
+  Visibility,
+} from '../types';
+import {
+  addDays,
+  formatCopyDayText,
+  formatDateISO,
+  formatReadableDate,
+  formatShortWeekday,
+  formatTime12h,
+  getWeekStart,
+} from '../utils/schedule';
+
+interface BoardScreenProps {
+  mode: Extract<NavTab, 'day' | 'week' | 'month'>;
+  selectedDate: string;
+  onSelectDate: (isoDate: string) => void;
+  onSwitchMode: (mode: Extract<NavTab, 'day' | 'week' | 'month'>) => void;
+  events: HouseholdEvent[];
+  tasks: HouseholdTask[];
+  onCreateEvent: (draft: Omit<HouseholdEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
+  onDeleteEvent: (eventId: string) => Promise<void>;
+  onToggleChip: (event: HouseholdEvent, chipId: string) => Promise<void>;
+  onAddChip: (event: HouseholdEvent, chip: Omit<LogisticsChip, 'id'>) => Promise<void>;
+  onCreateTask: (draft: Omit<HouseholdTask, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
+  onToggleTask: (task: HouseholdTask) => Promise<void>;
+  onDeleteTask: (taskId: string) => Promise<void>;
+  onToast: (msg: string) => void;
+}
+
+const CHIP_TYPES: ChipType[] = ['driver', 'pickup', 'bring', 'carpool', 'snack', 'custom'];
+const CATEGORIES: EventCategory[] = ['sports', 'school', 'family', 'medical', 'work', 'errands'];
+
+export const BoardScreen: React.FC<BoardScreenProps> = ({
+  mode,
+  selectedDate,
+  onSelectDate,
+  onSwitchMode,
+  events,
+  tasks,
+  onCreateEvent,
+  onDeleteEvent,
+  onToggleChip,
+  onAddChip,
+  onCreateTask,
+  onToggleTask,
+  onDeleteTask,
+  onToast,
+}) => {
+  const { width } = useWindowDimensions();
+  const isWide = width >= 860;
+  const todayISO = formatDateISO(new Date());
+
+  const [showEventModal, setShowEventModal] = useState(false);
+  const [showTaskModal, setShowTaskModal] = useState(false);
+  const [chipModalEvent, setChipModalEvent] = useState<HouseholdEvent | null>(null);
+
+  const [evTitle, setEvTitle] = useState('');
+  const [evDate, setEvDate] = useState(selectedDate);
+  const [evStart, setEvStart] = useState('17:00');
+  const [evEnd, setEvEnd] = useState('18:00');
+  const [evLocation, setEvLocation] = useState('');
+  const [evCategory, setEvCategory] = useState<EventCategory>('family');
+  const [evVisibility, setEvVisibility] = useState<Visibility>('family_shared');
+  const [evNotes, setEvNotes] = useState('');
+
+  const [tTitle, setTTitle] = useState('');
+  const [tDueDate, setTDueDate] = useState(selectedDate);
+  const [tDueTime, setTDueTime] = useState('16:30');
+  const [tEventId, setTEventId] = useState('');
+  const [tOffset, setTOffset] = useState('30');
+  const [tAssignee, setTAssignee] = useState('');
+
+  const [chipType, setChipType] = useState<ChipType>('driver');
+  const [chipLabel, setChipLabel] = useState('');
+  const [chipAssignee, setChipAssignee] = useState('');
+
+  const dayEvents = useMemo(
+    () =>
+      events
+        .filter((e) => e.date === selectedDate)
+        .sort((a, b) => a.startTime.localeCompare(b.startTime)),
+    [events, selectedDate]
+  );
+
+  const dayTasks = useMemo(
+    () =>
+      tasks
+        .filter((t) => t.dueDate === selectedDate)
+        .sort((a, b) => Number(a.completed) - Number(b.completed)),
+    [tasks, selectedDate]
+  );
+
+  const weekDates = useMemo(() => {
+    const start = getWeekStart(selectedDate);
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  }, [selectedDate]);
+
+  const monthCells = useMemo(() => {
+    const [y, m] = selectedDate.split('-').map(Number);
+    const first = new Date(y, m - 1, 1);
+    const gridStart = new Date(y, m - 1, 1 - first.getDay());
+    return Array.from({ length: 42 }, (_, idx) => {
+      const dt = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + idx);
+      return {
+        iso: formatDateISO(dt),
+        dayNum: dt.getDate(),
+        inMonth: dt.getMonth() === m - 1,
+      };
+    });
+  }, [selectedDate]);
+
+  const handleCopyDay = async () => {
+    const text = formatCopyDayText(selectedDate, events, tasks, false);
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(text);
+        onToast('Copied Day summary to clipboard (private work blocks excluded).');
+        return;
+      } catch {
+        // fall through
+      }
+    }
+    onToast('Copy Day summary generated.');
+  };
+
+  const shiftRange = (delta: number) => {
+    if (mode === 'day') onSelectDate(addDays(selectedDate, delta));
+    else if (mode === 'week') onSelectDate(addDays(selectedDate, delta * 7));
+    else {
+      const [y, m] = selectedDate.split('-').map(Number);
+      onSelectDate(formatDateISO(new Date(y, m - 1 + delta, 1)));
+    }
+  };
+
+  const openNewEvent = () => {
+    setEvDate(selectedDate);
+    setEvTitle('');
+    setEvLocation('');
+    setEvNotes('');
+    setShowEventModal(true);
+  };
+
+  const openNewTask = () => {
+    setTDueDate(selectedDate);
+    setTTitle('');
+    setTEventId(dayEvents[0]?.id || '');
+    setShowTaskModal(true);
+  };
+
+  const submitEvent = async () => {
+    if (!evTitle.trim()) return;
+    await onCreateEvent({
+      title: evTitle.trim().slice(0, 140),
+      date: evDate,
+      startTime: evStart,
+      endTime: evEnd,
+      location: evLocation.trim().slice(0, 200),
+      category: evCategory,
+      visibility: evVisibility,
+      source: 'manual',
+      logisticsChips: [],
+      notes: evNotes.trim().slice(0, 600),
+    });
+    setShowEventModal(false);
+  };
+
+  const submitTask = async () => {
+    if (!tTitle.trim()) return;
+    await onCreateTask({
+      title: tTitle.trim().slice(0, 160),
+      dueDate: tDueDate,
+      dueTime: tDueTime,
+      eventId: tEventId,
+      relativeOffsetMinutes: tEventId ? Math.max(0, Number(tOffset) || 30) : null,
+      completed: false,
+      assignee: tAssignee.trim().slice(0, 60),
+    });
+    setShowTaskModal(false);
+  };
+
+  const submitChip = async () => {
+    if (!chipModalEvent || !chipLabel.trim()) return;
+    await onAddChip(chipModalEvent, {
+      type: chipType,
+      label: chipLabel.trim().slice(0, 60),
+      assignee: chipAssignee.trim().slice(0, 40),
+      claimed: Boolean(chipAssignee.trim()),
+    });
+    setChipLabel('');
+    setChipAssignee('');
+    setChipModalEvent(null);
+  };
+
+  const headerTitle =
+    mode === 'day'
+      ? formatReadableDate(selectedDate)
+      : mode === 'week'
+      ? `Week of ${formatReadableDate(weekDates[0])}`
+      : new Date(
+          Number(selectedDate.split('-')[0]),
+          Number(selectedDate.split('-')[1]) - 1,
+          1
+        ).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.headerRow}>
+        <View style={{ flex: 1, minWidth: 200 }}>
+          <Text style={styles.pageTitle}>{headerTitle}</Text>
+          <Text style={styles.pageSubtitle}>
+            {mode === 'day'
+              ? `${dayEvents.length} events · ${dayTasks.filter((t) => !t.completed).length} open tasks`
+              : 'Household board · America/Detroit'}
+          </Text>
+        </View>
+
+        <View style={styles.actionRow}>
+          <View style={styles.dateNav}>
+            <Pressable style={styles.iconBtn} onPress={() => shiftRange(-1)}>
+              <Ionicons name="chevron-back" size={16} color={COLORS.inkPrimary} />
+            </Pressable>
+            <Pressable style={styles.todayBtn} onPress={() => onSelectDate(todayISO)}>
+              <Text style={styles.todayBtnText}>Today</Text>
+            </Pressable>
+            <Pressable style={styles.iconBtn} onPress={() => shiftRange(1)}>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.inkPrimary} />
+            </Pressable>
+          </View>
+
+          <Pressable style={styles.secondaryBtn} onPress={handleCopyDay}>
+            <Ionicons name="copy-outline" size={15} color={COLORS.inkPrimary} />
+            <Text style={styles.secondaryBtnText}>Copy Day</Text>
+          </Pressable>
+
+          <Pressable style={styles.primaryBtn} onPress={openNewEvent}>
+            <Ionicons name="add" size={16} color="#FFFFFF" />
+            <Text style={styles.primaryBtnText}>Event</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {mode === 'day' && (
+        <View style={[styles.dayLayout, isWide && styles.dayLayoutWide]}>
+          <View style={{ flex: 1.5, gap: 12 }}>
+            {dayEvents.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Ionicons name="calendar-outline" size={28} color={COLORS.inkMuted} />
+                <Text style={styles.emptyTitle}>Clear schedule for this day</Text>
+                <Text style={styles.emptyBody}>
+                  Add an event directly or paste an SMS/flyer into the Triage Firewall.
+                </Text>
+                <Pressable style={styles.primaryBtn} onPress={openNewEvent}>
+                  <Ionicons name="add" size={16} color="#FFFFFF" />
+                  <Text style={styles.primaryBtnText}>Add Event</Text>
+                </Pressable>
+              </View>
+            ) : (
+              dayEvents.map((ev) => (
+                <View key={ev.id} style={styles.eventCard}>
+                  <View style={styles.eventTopRow}>
+                    <View style={styles.timePill}>
+                      <Text style={styles.timePillText}>
+                        {formatTime12h(ev.startTime)} – {formatTime12h(ev.endTime)}
+                      </Text>
+                    </View>
+                    <View style={styles.tagRow}>
+                      <View style={styles.catBadge}>
+                        <Text style={styles.catBadgeText}>{ev.category}</Text>
+                      </View>
+                      {ev.visibility === 'private_busy' && (
+                        <View style={styles.privateBadge}>
+                          <Ionicons name="eye-off-outline" size={12} color={COLORS.inkSecondary} />
+                          <Text style={styles.catBadgeText}>Private</Text>
+                        </View>
+                      )}
+                      <Pressable style={styles.iconBtn} onPress={() => onDeleteEvent(ev.id)}>
+                        <Ionicons name="trash-outline" size={15} color={COLORS.inkMuted} />
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  <Text style={styles.eventTitle}>{ev.title}</Text>
+
+                  {(ev.location || ev.notes) ? (
+                    <Text style={styles.eventMeta}>
+                      {ev.location ? `📍 ${ev.location}` : ''}
+                      {ev.location && ev.notes ? '  ·  ' : ''}
+                      {ev.notes || ''}
+                    </Text>
+                  ) : null}
+
+                  <View style={styles.chipsRow}>
+                    {ev.logisticsChips.map((chip) => (
+                      <Pressable
+                        key={chip.id}
+                        style={[styles.chip, chip.claimed && styles.chipClaimed]}
+                        onPress={() => onToggleChip(ev, chip.id)}
+                      >
+                        <Text style={[styles.chipType, chip.claimed && styles.chipTextClaimed]}>
+                          {chip.type.toUpperCase()}
+                        </Text>
+                        <Text style={[styles.chipLabel, chip.claimed && styles.chipTextClaimed]}>
+                          {chip.label} · {chip.claimed ? chip.assignee || 'Covered' : 'Open'}
+                        </Text>
+                      </Pressable>
+                    ))}
+                    <Pressable style={styles.addChipBtn} onPress={() => setChipModalEvent(ev)}>
+                      <Ionicons name="add" size={13} color={COLORS.inkMuted} />
+                      <Text style={styles.addChipText}>Chip</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))
+            )}
+          </View>
+
+          <View style={[styles.card, isWide && { flex: 1 }]}>
+            <View style={styles.cardHeaderRow}>
+              <View>
+                <Text style={styles.cardTitle}>Linked & Daily Tasks</Text>
+                <Text style={styles.cardSubtitle}>Pinned relative to events or due today</Text>
+              </View>
+              <Pressable style={styles.secondaryBtn} onPress={openNewTask}>
+                <Ionicons name="add" size={15} color={COLORS.inkPrimary} />
+                <Text style={styles.secondaryBtnText}>Task</Text>
+              </Pressable>
+            </View>
+
+            {dayTasks.length === 0 ? (
+              <Text style={styles.mutedText}>No tasks pinned to this day yet.</Text>
+            ) : (
+              dayTasks.map((task) => {
+                const linkedEv = events.find((e) => e.id === task.eventId);
+                return (
+                  <View key={task.id} style={styles.taskRow}>
+                    <Pressable
+                      style={[styles.checkbox, task.completed && styles.checkboxDone]}
+                      onPress={() => onToggleTask(task)}
+                    >
+                      {task.completed && <Ionicons name="checkmark" size={13} color="#FFFFFF" />}
+                    </Pressable>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.taskTitle, task.completed && styles.taskDone]}>
+                        {task.title}
+                      </Text>
+                      <View style={styles.taskMetaRow}>
+                        {linkedEv && task.relativeOffsetMinutes !== null ? (
+                          <View style={styles.offsetPill}>
+                            <Text style={styles.offsetPillText}>
+                              -{task.relativeOffsetMinutes}m before {linkedEv.title}
+                            </Text>
+                          </View>
+                        ) : task.dueTime ? (
+                          <View style={styles.offsetPill}>
+                            <Text style={styles.offsetPillText}>{formatTime12h(task.dueTime)}</Text>
+                          </View>
+                        ) : null}
+                        {task.assignee ? <Text style={styles.mutedSmall}>{task.assignee}</Text> : null}
+                      </View>
+                    </View>
+                    <Pressable style={styles.iconBtn} onPress={() => onDeleteTask(task.id)}>
+                      <Ionicons name="trash-outline" size={14} color={COLORS.inkMuted} />
+                    </Pressable>
+                  </View>
+                );
+              })
+            )}
+          </View>
+        </View>
+      )}
+
+      {mode === 'week' && (
+        <View style={styles.weekGrid}>
+          {weekDates.map((iso) => {
+            const { weekday, dayNum, monthShort } = formatShortWeekday(iso);
+            const colEvents = events
+              .filter((e) => e.date === iso)
+              .sort((a, b) => a.startTime.localeCompare(b.startTime));
+            return (
+              <View key={iso} style={[styles.weekCol, iso === todayISO && styles.weekColToday]}>
+                <Pressable
+                  style={styles.weekColHeader}
+                  onPress={() => {
+                    onSelectDate(iso);
+                    onSwitchMode('day');
+                  }}
+                >
+                  <Text style={styles.weekDayLabel}>{weekday}</Text>
+                  <Text style={styles.weekDateLabel}>
+                    {monthShort} {dayNum}
+                  </Text>
+                </Pressable>
+                {colEvents.length === 0 ? (
+                  <Text style={styles.mutedSmall}>—</Text>
+                ) : (
+                  colEvents.map((ev) => {
+                    const openChips = ev.logisticsChips.filter((c) => !c.claimed).length;
+                    return (
+                      <Pressable
+                        key={ev.id}
+                        style={styles.weekMiniCard}
+                        onPress={() => {
+                          onSelectDate(iso);
+                          onSwitchMode('day');
+                        }}
+                      >
+                        <Text style={styles.weekMiniTime}>{formatTime12h(ev.startTime)}</Text>
+                        <Text style={styles.weekMiniTitle}>{ev.title}</Text>
+                        {openChips > 0 && (
+                          <Text style={styles.openChipHint}>
+                            {openChips} open {openChips === 1 ? 'chip' : 'chips'}
+                          </Text>
+                        )}
+                      </Pressable>
+                    );
+                  })
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      {mode === 'month' && (
+        <View style={styles.card}>
+          <View style={styles.monthDowRow}>
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <Text key={d} style={styles.monthDowText}>
+                {d}
+              </Text>
+            ))}
+          </View>
+          <View style={styles.monthGrid}>
+            {monthCells.map((cell) => {
+              const cellEvents = events.filter((e) => e.date === cell.iso);
+              return (
+                <Pressable
+                  key={cell.iso}
+                  style={[
+                    styles.monthCell,
+                    !cell.inMonth && styles.monthCellOther,
+                    cell.iso === selectedDate && styles.monthCellSelected,
+                  ]}
+                  onPress={() => {
+                    onSelectDate(cell.iso);
+                    onSwitchMode('day');
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.monthDayNum,
+                      cell.iso === todayISO && { color: COLORS.triage, fontWeight: '700' },
+                    ]}
+                  >
+                    {cell.dayNum}
+                  </Text>
+                  <View style={styles.dotRow}>
+                    {cellEvents.slice(0, 4).map((ev) => (
+                      <View
+                        key={ev.id}
+                        style={[
+                          styles.monthDot,
+                          ev.category === 'sports' && { backgroundColor: COLORS.sage },
+                          ev.category === 'school' && { backgroundColor: COLORS.slate },
+                        ]}
+                      />
+                    ))}
+                  </View>
+                  {cellEvents.slice(0, 2).map((ev) => (
+                    <Text key={ev.id} numberOfLines={1} style={styles.monthEventSnippet}>
+                      {ev.title}
+                    </Text>
+                  ))}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      {/* Add Event Modal */}
+      <Modal visible={showEventModal} transparent animationType="fade" onRequestClose={() => setShowEventModal(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <ScrollView>
+              <View style={styles.modalHeader}>
+                <Text style={styles.cardTitle}>Add Household Event</Text>
+                <Pressable onPress={() => setShowEventModal(false)}>
+                  <Ionicons name="close" size={20} color={COLORS.inkSecondary} />
+                </Pressable>
+              </View>
+              <Text style={styles.fieldLabel}>Title</Text>
+              <TextInput
+                style={styles.input}
+                value={evTitle}
+                onChangeText={setEvTitle}
+                placeholder="e.g., Piano Lesson, Soccer Practice"
+                maxLength={140}
+              />
+              <Text style={styles.fieldLabel}>Date (YYYY-MM-DD)</Text>
+              <TextInput style={styles.input} value={evDate} onChangeText={setEvDate} />
+              <View style={styles.twoCol}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fieldLabel}>Start (HH:MM)</Text>
+                  <TextInput style={styles.input} value={evStart} onChangeText={setEvStart} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fieldLabel}>End (HH:MM)</Text>
+                  <TextInput style={styles.input} value={evEnd} onChangeText={setEvEnd} />
+                </View>
+              </View>
+              <Text style={styles.fieldLabel}>Location</Text>
+              <TextInput
+                style={styles.input}
+                value={evLocation}
+                onChangeText={setEvLocation}
+                placeholder="Field 4, Elementary Gym..."
+                maxLength={200}
+              />
+              <Text style={styles.fieldLabel}>Category</Text>
+              <View style={styles.pillPicker}>
+                {CATEGORIES.map((c) => (
+                  <Pressable
+                    key={c}
+                    style={[styles.pickerPill, evCategory === c && styles.pickerPillActive]}
+                    onPress={() => setEvCategory(c)}
+                  >
+                    <Text style={[styles.pickerPillText, evCategory === c && styles.pickerPillTextActive]}>
+                      {c}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.fieldLabel}>Visibility</Text>
+              <View style={styles.pillPicker}>
+                {(['family_shared', 'private_busy'] as Visibility[]).map((v) => (
+                  <Pressable
+                    key={v}
+                    style={[styles.pickerPill, evVisibility === v && styles.pickerPillActive]}
+                    onPress={() => setEvVisibility(v)}
+                  >
+                    <Text style={[styles.pickerPillText, evVisibility === v && styles.pickerPillTextActive]}>
+                      {v === 'family_shared' ? 'Family Shared' : 'Private Busy'}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.fieldLabel}>Notes</Text>
+              <TextInput
+                style={[styles.input, { minHeight: 60 }]}
+                value={evNotes}
+                onChangeText={setEvNotes}
+                multiline
+                maxLength={600}
+              />
+              <View style={styles.modalFooter}>
+                <Pressable style={styles.secondaryBtn} onPress={() => setShowEventModal(false)}>
+                  <Text style={styles.secondaryBtnText}>Cancel</Text>
+                </Pressable>
+                <Pressable style={styles.primaryBtn} onPress={submitEvent}>
+                  <Text style={styles.primaryBtnText}>Save Event</Text>
+                </Pressable>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Add Task Modal */}
+      <Modal visible={showTaskModal} transparent animationType="fade" onRequestClose={() => setShowTaskModal(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.cardTitle}>Add Linked Task</Text>
+              <Pressable onPress={() => setShowTaskModal(false)}>
+                <Ionicons name="close" size={20} color={COLORS.inkSecondary} />
+              </Pressable>
+            </View>
+            <Text style={styles.fieldLabel}>Task</Text>
+            <TextInput
+              style={styles.input}
+              value={tTitle}
+              onChangeText={setTTitle}
+              placeholder="Pack jersey & water bottle"
+              maxLength={160}
+            />
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>Due Date</Text>
+                <TextInput style={styles.input} value={tDueDate} onChangeText={setTDueDate} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>Time (HH:MM)</Text>
+                <TextInput style={styles.input} value={tDueTime} onChangeText={setTDueTime} />
+              </View>
+            </View>
+            {dayEvents.length > 0 && (
+              <>
+                <Text style={styles.fieldLabel}>Pin to Event</Text>
+                <View style={styles.pillPicker}>
+                  <Pressable
+                    style={[styles.pickerPill, !tEventId && styles.pickerPillActive]}
+                    onPress={() => setTEventId('')}
+                  >
+                    <Text style={[styles.pickerPillText, !tEventId && styles.pickerPillTextActive]}>
+                      Standalone
+                    </Text>
+                  </Pressable>
+                  {dayEvents.map((ev) => (
+                    <Pressable
+                      key={ev.id}
+                      style={[styles.pickerPill, tEventId === ev.id && styles.pickerPillActive]}
+                      onPress={() => setTEventId(ev.id)}
+                    >
+                      <Text style={[styles.pickerPillText, tEventId === ev.id && styles.pickerPillTextActive]}>
+                        {ev.title}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {tEventId ? (
+                  <>
+                    <Text style={styles.fieldLabel}>Minutes Before Event</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={tOffset}
+                      onChangeText={setTOffset}
+                      keyboardType="numeric"
+                    />
+                  </>
+                ) : null}
+              </>
+            )}
+            <Text style={styles.fieldLabel}>Assignee (optional)</Text>
+            <TextInput style={styles.input} value={tAssignee} onChangeText={setTAssignee} placeholder="Jamie, Alex..." />
+            <View style={styles.modalFooter}>
+              <Pressable style={styles.secondaryBtn} onPress={() => setShowTaskModal(false)}>
+                <Text style={styles.secondaryBtnText}>Cancel</Text>
+              </Pressable>
+              <Pressable style={styles.primaryBtn} onPress={submitTask}>
+                <Text style={styles.primaryBtnText}>Save Task</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Add Logistics Chip Modal */}
+      <Modal visible={Boolean(chipModalEvent)} transparent animationType="fade" onRequestClose={() => setChipModalEvent(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.cardTitle}>Add Logistics Chip</Text>
+              <Pressable onPress={() => setChipModalEvent(null)}>
+                <Ionicons name="close" size={20} color={COLORS.inkSecondary} />
+              </Pressable>
+            </View>
+            <Text style={styles.cardSubtitle}>For {chipModalEvent?.title}</Text>
+            <Text style={[styles.fieldLabel, { marginTop: 10 }]}>Type</Text>
+            <View style={styles.pillPicker}>
+              {CHIP_TYPES.map((ct) => (
+                <Pressable
+                  key={ct}
+                  style={[styles.pickerPill, chipType === ct && styles.pickerPillActive]}
+                  onPress={() => setChipType(ct)}
+                >
+                  <Text style={[styles.pickerPillText, chipType === ct && styles.pickerPillTextActive]}>
+                    {ct}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.fieldLabel}>Details</Text>
+            <TextInput
+              style={styles.input}
+              value={chipLabel}
+              onChangeText={setChipLabel}
+              placeholder="e.g., Pickup after practice, Orange slices"
+              maxLength={60}
+            />
+            <Text style={styles.fieldLabel}>Claimed By (leave blank if open)</Text>
+            <TextInput style={styles.input} value={chipAssignee} onChangeText={setChipAssignee} placeholder="e.g., Jamie" />
+            <View style={styles.modalFooter}>
+              <Pressable style={styles.secondaryBtn} onPress={() => setChipModalEvent(null)}>
+                <Text style={styles.secondaryBtnText}>Cancel</Text>
+              </Pressable>
+              <Pressable style={styles.primaryBtn} onPress={submitChip}>
+                <Text style={styles.primaryBtnText}>Attach Chip</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { gap: 16 },
+  headerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  pageTitle: { fontSize: 24, fontWeight: '700', color: COLORS.inkPrimary, letterSpacing: -0.5 },
+  pageSubtitle: { fontSize: 13, color: COLORS.inkSecondary, marginTop: 2 },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  dateNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 10,
+    padding: 3,
+  },
+  iconBtn: { padding: 6, borderRadius: 6 },
+  todayBtn: { paddingHorizontal: 10, paddingVertical: 5 },
+  todayBtnText: { fontSize: 13, fontWeight: '600', color: COLORS.inkPrimary },
+  primaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.inkPrimary,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  secondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  secondaryBtnText: { color: COLORS.inkPrimary, fontSize: 13, fontWeight: '600' },
+  dayLayout: { flexDirection: 'column', gap: 16 },
+  dayLayoutWide: { flexDirection: 'row', alignItems: 'flex-start' },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 16,
+    padding: 16,
+  },
+  emptyCard: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 16,
+    padding: 28,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: COLORS.inkPrimary },
+  emptyBody: { fontSize: 13, color: COLORS.inkSecondary, textAlign: 'center', marginBottom: 6 },
+  eventCard: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 14,
+    padding: 15,
+  },
+  eventTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  timePill: { backgroundColor: COLORS.subtle, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  timePillText: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary },
+  tagRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  catBadge: { backgroundColor: COLORS.subtle, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  privateBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F5F5F4',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.borderStrong,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  catBadgeText: { fontSize: 11, fontWeight: '600', color: COLORS.inkSecondary, textTransform: 'capitalize' },
+  eventTitle: { fontSize: 17, fontWeight: '700', color: COLORS.inkPrimary, marginTop: 8 },
+  eventMeta: { fontSize: 13, color: COLORS.inkSecondary, marginTop: 4 },
+  chipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.subtle,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.amberBg,
+    borderWidth: 1,
+    borderColor: COLORS.amberBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  chipClaimed: { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder },
+  chipType: { fontSize: 10, fontWeight: '700', color: '#92400E' },
+  chipLabel: { fontSize: 12, fontWeight: '500', color: '#92400E' },
+  chipTextClaimed: { color: '#166534' },
+  addChipBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.borderStrong,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  addChipText: { fontSize: 12, color: COLORS.inkMuted, fontWeight: '500' },
+  cardHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: COLORS.inkPrimary },
+  cardSubtitle: { fontSize: 12, color: COLORS.inkMuted, marginTop: 2 },
+  mutedText: { fontSize: 13, color: COLORS.inkMuted },
+  mutedSmall: { fontSize: 11, color: COLORS.inkMuted },
+  taskRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.subtle,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: COLORS.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  checkboxDone: { backgroundColor: COLORS.sage, borderColor: COLORS.sage },
+  taskTitle: { fontSize: 14, fontWeight: '500', color: COLORS.inkPrimary },
+  taskDone: { textDecorationLine: 'line-through', color: COLORS.inkMuted },
+  taskMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 },
+  offsetPill: { backgroundColor: COLORS.slateBg, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
+  offsetPillText: { fontSize: 11, fontWeight: '600', color: COLORS.slate },
+  weekGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  weekCol: {
+    flexGrow: 1,
+    flexBasis: 145,
+    minHeight: 200,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+  },
+  weekColToday: { borderColor: COLORS.inkPrimary, borderWidth: 1.5 },
+  weekColHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.subtle,
+  },
+  weekDayLabel: { fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary },
+  weekDateLabel: { fontSize: 12, color: COLORS.inkMuted },
+  weekMiniCard: {
+    backgroundColor: COLORS.canvas,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 8,
+    padding: 8,
+  },
+  weekMiniTime: { fontSize: 11, color: COLORS.inkMuted },
+  weekMiniTitle: { fontSize: 13, fontWeight: '600', color: COLORS.inkPrimary, marginTop: 2 },
+  openChipHint: { fontSize: 11, fontWeight: '600', color: COLORS.amber, marginTop: 3 },
+  monthDowRow: { flexDirection: 'row', marginBottom: 6 },
+  monthDowText: { flex: 1, textAlign: 'center', fontSize: 12, fontWeight: '600', color: COLORS.inkMuted },
+  monthGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  monthCell: {
+    width: '14.28%',
+    minHeight: 74,
+    padding: 5,
+    borderWidth: 0.5,
+    borderColor: COLORS.borderSubtle,
+    backgroundColor: COLORS.surface,
+    gap: 3,
+  },
+  monthCellOther: { opacity: 0.45, backgroundColor: COLORS.subtle },
+  monthCellSelected: { borderColor: COLORS.inkPrimary, borderWidth: 1.5 },
+  monthDayNum: { fontSize: 12, fontWeight: '600', color: COLORS.inkPrimary },
+  dotRow: { flexDirection: 'row', gap: 3 },
+  monthDot: { width: 6, height: 6, borderRadius: 999, backgroundColor: COLORS.triage },
+  monthEventSnippet: { fontSize: 10, color: COLORS.inkSecondary },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(28,25,23,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 480,
+    maxHeight: '90%',
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    padding: 20,
+  },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  fieldLabel: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary, marginBottom: 4, marginTop: 8 },
+  input: {
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    borderRadius: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: COLORS.inkPrimary,
+    backgroundColor: COLORS.surface,
+  },
+  twoCol: { flexDirection: 'row', gap: 10 },
+  pillPicker: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+  pickerPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.surface,
+  },
+  pickerPillActive: { backgroundColor: COLORS.inkPrimary, borderColor: COLORS.inkPrimary },
+  pickerPillText: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary, textTransform: 'capitalize' },
+  pickerPillTextActive: { color: '#FFFFFF' },
+  modalFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 16 },
+});
