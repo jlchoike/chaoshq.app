@@ -475,6 +475,7 @@ function AuthenticatedApp() {
             onDeleteEvent={household.deleteEvent}
             onToggleChip={household.toggleChip}
             onAddChip={household.addChip}
+            onToggleRider={household.toggleRider}
             onCreateTask={household.createTask}
             onToggleTask={household.toggleTask}
             onDeleteTask={household.deleteTask}

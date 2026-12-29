@@ -15,6 +15,11 @@ export interface LogisticsChip {
   claimed: boolean;
 }
 
+export interface RiderStatus {
+  name: string;
+  riding: boolean;
+}
+
 export interface HouseholdEvent {
   id: string;
   ownerId: string;
@@ -27,6 +32,7 @@ export interface HouseholdEvent {
   visibility: Visibility;
   source: EventSource;
   logisticsChips: LogisticsChip[];
+  riders?: RiderStatus[];
   notes: string;
   groupTag?: string;
   createdAt: string;

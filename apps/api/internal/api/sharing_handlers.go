@@ -235,6 +235,91 @@ func (s *Server) handleShareClaimChip(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleShareClaimRecurring(w http.ResponseWriter, r *http.Request) {
+	link, ok := s.loadValidMagicLink(w, r)
+	if !ok {
+		return
+	}
+	if link.Permission != "claim_logistics" && link.Permission != "propose_changes" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "this share link is view-only"})
+		return
+	}
+	var body struct {
+		ChipID    string `json:"chipId"`
+		GuestName string `json:"guestName"`
+		Unclaim   bool   `json:"unclaim"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+	events, err := s.Store.ListEvents(r.Context(), link.OwnerID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load schedule"})
+		return
+	}
+	updatedEvents, skipped, err := share.ClaimRecurringChips(events, link.GroupTag, body.ChipID, body.GuestName, body.Unclaim)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "helper spot not found"})
+		return
+	}
+	nowISO := s.now().UTC().Format(time.RFC3339)
+	for _, ev := range updatedEvents {
+		if err := s.Store.UpdateEventChips(r.Context(), link.OwnerID, ev.ID, ev.LogisticsChips, nowISO); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save recurring claim"})
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":           true,
+		"updatedCount": len(updatedEvents),
+		"skippedCount": skipped,
+		"events":       share.ProjectSharedEventsForGroup(updatedEvents, link.GroupTag),
+	})
+}
+
+func (s *Server) handleShareToggleRider(w http.ResponseWriter, r *http.Request) {
+	link, ok := s.loadValidMagicLink(w, r)
+	if !ok {
+		return
+	}
+	if link.Permission != "claim_logistics" && link.Permission != "propose_changes" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "this share link is view-only"})
+		return
+	}
+	eventID := strings.TrimSpace(r.PathValue("eventId"))
+	var body struct {
+		RiderName string `json:"riderName"`
+		Riding    bool   `json:"riding"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+	events, err := s.Store.ListEvents(r.Context(), link.OwnerID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load schedule"})
+		return
+	}
+	updated, err := share.ToggleRiderOnEvent(events, link.GroupTag, eventID, body.RiderName, body.Riding)
+	if err != nil {
+		if errors.Is(err, share.ErrEventNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "run not found"})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := s.Store.UpdateEventRiders(r.Context(), link.OwnerID, updated.ID, updated.Riders, s.now().UTC().Format(time.RFC3339)); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update rider status"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":    true,
+		"event": share.ProjectSharedEventsForGroup([]models.HouseholdEvent{updated}, link.GroupTag)[0],
+	})
+}
+
 func (s *Server) handleShareProposal(w http.ResponseWriter, r *http.Request) {
 	link, ok := s.loadValidMagicLink(w, r)
 	if !ok {

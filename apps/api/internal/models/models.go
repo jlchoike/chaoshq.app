@@ -8,6 +8,11 @@ type LogisticsChip struct {
 	Claimed  bool   `json:"claimed" firestore:"claimed"`
 }
 
+type RiderStatus struct {
+	Name   string `json:"name" firestore:"name"`
+	Riding bool   `json:"riding" firestore:"riding"`
+}
+
 type HouseholdEvent struct {
 	ID             string          `json:"id" firestore:"-"`
 	OwnerID        string          `json:"ownerId" firestore:"ownerId"`
@@ -20,6 +25,7 @@ type HouseholdEvent struct {
 	Visibility     string          `json:"visibility" firestore:"visibility"`
 	Source         string          `json:"source" firestore:"source"`
 	LogisticsChips []LogisticsChip `json:"logisticsChips" firestore:"logisticsChips"`
+	Riders         []RiderStatus   `json:"riders,omitempty" firestore:"riders,omitempty"`
 	Notes          string          `json:"notes" firestore:"notes"`
 	GroupTag       string          `json:"groupTag,omitempty" firestore:"groupTag,omitempty"`
 	CreatedAt      string          `json:"createdAt" firestore:"createdAt"`
@@ -136,6 +142,7 @@ type SharedEventProjection struct {
 	Category       string          `json:"category"`
 	GroupTag       string          `json:"groupTag,omitempty"`
 	LogisticsChips []LogisticsChip `json:"logisticsChips"`
+	Riders         []RiderStatus   `json:"riders,omitempty"`
 }
 
 // PushSubscriptionRecord stores a Web Push / FCM subscription for Heads-Up alerts.

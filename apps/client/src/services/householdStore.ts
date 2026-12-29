@@ -138,6 +138,20 @@ export const householdStore = {
     }
   },
 
+  async toggleEventRider(event: HouseholdEvent, riderName: string): Promise<void> {
+    const updated = (event.riders || []).map((r) =>
+      r.name === riderName ? { ...r, riding: !r.riding } : r
+    );
+    try {
+      await updateDoc(doc(db, 'events', event.id), {
+        riders: updated,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `events/${event.id}`);
+    }
+  },
+
   async createTask(
     uid: string,
     draft: Omit<HouseholdTask, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>

@@ -5,14 +5,16 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/models"
 )
 
 var (
-	ErrChipNotFound      = errors.New("helper spot not found")
+	ErrChipNotFound       = errors.New("helper spot not found")
 	ErrChipAlreadyClaimed = errors.New("helper spot is already claimed by someone else")
-	rePlusAlias          = regexp.MustCompile(`(?i)inbox\+([a-z0-9_-]{4,40})@`)
+	ErrEventNotFound      = errors.New("event not found in this share scope")
+	rePlusAlias           = regexp.MustCompile(`(?i)inbox\+([a-z0-9_-]{4,40})@`)
 )
 
 // ProjectSharedEvents enforces the ChaosHQ privacy boundary for /share/[token].
@@ -35,6 +37,11 @@ func ProjectSharedEventsForGroup(events []models.HouseholdEvent, groupTag string
 		}
 		chips := make([]models.LogisticsChip, len(ev.LogisticsChips))
 		copy(chips, ev.LogisticsChips)
+		var riders []models.RiderStatus
+		if len(ev.Riders) > 0 {
+			riders = make([]models.RiderStatus, len(ev.Riders))
+			copy(riders, ev.Riders)
+		}
 		out = append(out, models.SharedEventProjection{
 			ID:             ev.ID,
 			Title:          ev.Title,
@@ -45,6 +52,7 @@ func ProjectSharedEventsForGroup(events []models.HouseholdEvent, groupTag string
 			Category:       ev.Category,
 			GroupTag:       ev.GroupTag,
 			LogisticsChips: chips,
+			Riders:         riders,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -109,6 +117,145 @@ func ClaimChipOnEventsForGroup(
 		}
 	}
 	return models.HouseholdEvent{}, ErrChipNotFound
+}
+
+// ClaimRecurringChips claims (or unclaims) every matching weekday + startTime +
+// chipType slot on or after the seed event's date within the same groupTag.
+// Spots already claimed by another neighbor are safely skipped without overwriting.
+func ClaimRecurringChips(
+	events []models.HouseholdEvent,
+	groupTag string,
+	seedChipID string,
+	guestName string,
+	unclaim bool,
+) ([]models.HouseholdEvent, int, error) {
+	filterTag := strings.TrimSpace(groupTag)
+	trimmedName := strings.TrimSpace(guestName)
+	if !unclaim && trimmedName == "" {
+		trimmedName = "Guest"
+	}
+
+	var seedEvent *models.HouseholdEvent
+	var seedChipType string
+	for i := range events {
+		ev := &events[i]
+		if ev.Visibility == "private_busy" || (filterTag != "" && ev.GroupTag != filterTag) {
+			continue
+		}
+		for _, ch := range ev.LogisticsChips {
+			if ch.ID == seedChipID {
+				seedEvent = ev
+				seedChipType = ch.Type
+				break
+			}
+		}
+		if seedEvent != nil {
+			break
+		}
+	}
+	if seedEvent == nil {
+		return nil, 0, ErrChipNotFound
+	}
+
+	seedTime, err := time.Parse("2006-01-02", seedEvent.Date)
+	if err != nil {
+		return nil, 0, ErrChipNotFound
+	}
+	targetWeekday := seedTime.Weekday()
+
+	updatedEvents := make([]models.HouseholdEvent, 0)
+	skipped := 0
+	for _, ev := range events {
+		if ev.Visibility == "private_busy" || (filterTag != "" && ev.GroupTag != filterTag) {
+			continue
+		}
+		if ev.Date < seedEvent.Date || ev.StartTime != seedEvent.StartTime {
+			continue
+		}
+		dt, err := time.Parse("2006-01-02", ev.Date)
+		if err != nil || dt.Weekday() != targetWeekday {
+			continue
+		}
+
+		for idx, ch := range ev.LogisticsChips {
+			if ch.Type != seedChipType {
+				continue
+			}
+			if unclaim {
+				if !ch.Claimed || (trimmedName != "" && !strings.EqualFold(strings.TrimSpace(ch.Assignee), trimmedName)) {
+					continue
+				}
+				copied := ev
+				copied.LogisticsChips = make([]models.LogisticsChip, len(ev.LogisticsChips))
+				copy(copied.LogisticsChips, ev.LogisticsChips)
+				copied.LogisticsChips[idx].Claimed = false
+				copied.LogisticsChips[idx].Assignee = ""
+				updatedEvents = append(updatedEvents, copied)
+				break
+			}
+			if ch.Claimed && !strings.EqualFold(strings.TrimSpace(ch.Assignee), trimmedName) {
+				skipped++
+				break
+			}
+			copied := ev
+			copied.LogisticsChips = make([]models.LogisticsChip, len(ev.LogisticsChips))
+			copy(copied.LogisticsChips, ev.LogisticsChips)
+			copied.LogisticsChips[idx].Claimed = true
+			copied.LogisticsChips[idx].Assignee = trimmedName
+			updatedEvents = append(updatedEvents, copied)
+			break
+		}
+	}
+
+	return updatedEvents, skipped, nil
+}
+
+// ToggleRiderOnEvent toggles whether riderName is riding on a specific AM or PM
+// run (or adds them if not yet listed), strictly enforcing groupTag scoping.
+func ToggleRiderOnEvent(
+	events []models.HouseholdEvent,
+	groupTag string,
+	eventID string,
+	riderName string,
+	riding bool,
+) (models.HouseholdEvent, error) {
+	filterTag := strings.TrimSpace(groupTag)
+	cleanRider := strings.TrimSpace(riderName)
+	if cleanRider == "" {
+		return models.HouseholdEvent{}, errors.New("rider name is required")
+	}
+	if len(cleanRider) > 40 {
+		cleanRider = cleanRider[:40]
+	}
+
+	for _, ev := range events {
+		if ev.ID != eventID || ev.Visibility == "private_busy" {
+			continue
+		}
+		if filterTag != "" && ev.GroupTag != filterTag {
+			continue
+		}
+		updated := ev
+		updated.Riders = make([]models.RiderStatus, len(ev.Riders))
+		copy(updated.Riders, ev.Riders)
+
+		found := false
+		for i := range updated.Riders {
+			if strings.EqualFold(strings.TrimSpace(updated.Riders[i].Name), cleanRider) {
+				updated.Riders[i].Riding = riding
+				found = true
+				break
+			}
+		}
+		if !found && len(updated.Riders) < 15 {
+			updated.Riders = append(updated.Riders, models.RiderStatus{
+				Name:   cleanRider,
+				Riding: riding,
+			})
+		}
+		return updated, nil
+	}
+	return models.HouseholdEvent{}, ErrEventNotFound
 }
 
 // ExtractEmailAlias parses a recipient header such as

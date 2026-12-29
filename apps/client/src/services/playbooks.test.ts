@@ -16,6 +16,8 @@ describe('Family Playbooks engine', () => {
         startDate: '2027-01-04',
         weeks: 2,
         note: '3 booster seats',
+        morningRiders: ['Maya', 'Leo', 'Sam'],
+        afternoonRiders: ['Leo', 'Sam'],
       },
       '99999'
     );
@@ -24,6 +26,8 @@ describe('Family Playbooks engine', () => {
     expect(plan.events.length).toBe(20);
     expect(plan.groupTag).toContain('school-carpool-oak-ridge-carpool');
     expect(plan.permission).toBe('propose_changes');
+    expect(plan.events[0].riders?.map((r) => r.name)).toEqual(['Maya', 'Leo', 'Sam']);
+    expect(plan.events[1].riders?.map((r) => r.name)).toEqual(['Leo', 'Sam']);
     for (const ev of plan.events) {
       expect(ev.groupTag).toBe(plan.groupTag);
       expect(ev.logisticsChips.length).toBe(1);

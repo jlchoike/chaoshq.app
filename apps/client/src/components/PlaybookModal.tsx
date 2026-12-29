@@ -54,10 +54,18 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   const [weeks, setWeeks] = useState('2');
   const [morningTime, setMorningTime] = useState('07:45');
   const [afternoonTime, setAfternoonTime] = useState('15:15');
+  const [morningRidersText, setMorningRidersText] = useState('Maya, Leo, Sam');
+  const [afternoonRidersText, setAfternoonRidersText] = useState('Maya, Leo, Sam');
   const [note, setNote] = useState('');
   const [createScopedLink, setCreateScopedLink] = useState(true);
   const [launching, setLaunching] = useState(false);
   const [createdShareUrl, setCreatedShareUrl] = useState<string | null>(null);
+
+  const parseRiderNames = (raw: string): string[] =>
+    raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
 
   useEffect(() => {
     if (visible) {
@@ -73,6 +81,8 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
     setWeeks(String(tpl.defaultWeeks));
     setMorningTime(tpl.id === 'sports_season' ? '09:30' : '07:45');
     setAfternoonTime(tpl.id === 'sports_season' ? '17:30' : tpl.id === 'after_school' ? '16:00' : '15:15');
+    setMorningRidersText('Maya, Leo, Sam');
+    setAfternoonRidersText('Maya, Leo, Sam');
     setNote('');
     setCreateScopedLink(true);
     setCreatedShareUrl(null);
@@ -90,10 +100,12 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
         note,
         morningTime,
         afternoonTime,
+        morningRiders: parseRiderNames(morningRidersText),
+        afternoonRiders: parseRiderNames(afternoonRidersText),
       },
       'preview'
     );
-  }, [selected, title, location, startDate, weeks, note, morningTime, afternoonTime]);
+  }, [selected, title, location, startDate, weeks, note, morningTime, afternoonTime, morningRidersText, afternoonRidersText]);
 
   if (!visible) return null;
 
@@ -109,6 +121,8 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
         note,
         morningTime,
         afternoonTime,
+        morningRiders: parseRiderNames(morningRidersText),
+        afternoonRiders: parseRiderNames(afternoonRidersText),
       });
       const res = await onLaunchPlaybook(plan, createScopedLink);
       if (res?.sharePath) {
@@ -308,6 +322,31 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                       onChangeText={setAfternoonTime}
                       placeholder="15:15"
                       maxLength={5}
+                    />
+                  </View>
+                </View>
+              )}
+
+              {selected.id === 'school_carpool' && (
+                <View style={{ gap: 8 }}>
+                  <View>
+                    <Text style={styles.label}>Morning Drop-Off riders (comma-separated)</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={morningRidersText}
+                      onChangeText={setMorningRidersText}
+                      placeholder="e.g., Maya, Leo, Sam"
+                      maxLength={140}
+                    />
+                  </View>
+                  <View>
+                    <Text style={styles.label}>Afternoon Pick-Up riders (can differ from AM)</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={afternoonRidersText}
+                      onChangeText={setAfternoonRidersText}
+                      placeholder="e.g., Maya, Leo (leave blank to match AM)"
+                      maxLength={140}
                     />
                   </View>
                 </View>

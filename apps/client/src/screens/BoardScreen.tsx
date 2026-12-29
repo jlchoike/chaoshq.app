@@ -43,6 +43,7 @@ interface BoardScreenProps {
   onDeleteEvent: (eventId: string) => Promise<void>;
   onToggleChip: (event: HouseholdEvent, chipId: string) => Promise<void>;
   onAddChip: (event: HouseholdEvent, chip: Omit<LogisticsChip, 'id'>) => Promise<void>;
+  onToggleRider: (event: HouseholdEvent, riderName: string) => Promise<void>;
   onCreateTask: (draft: Omit<HouseholdTask, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   onToggleTask: (task: HouseholdTask) => Promise<void>;
   onDeleteTask: (taskId: string) => Promise<void>;
@@ -67,6 +68,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   onDeleteEvent,
   onToggleChip,
   onAddChip,
+  onToggleRider,
   onCreateTask,
   onToggleTask,
   onDeleteTask,
@@ -331,6 +333,45 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                       {ev.notes || ''}
                     </Text>
                   ) : null}
+
+                  {ev.riders && ev.riders.length > 0 && (
+                    <View style={{ marginTop: 8, gap: 5 }}>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: COLORS.inkMuted, letterSpacing: 0.5 }}>
+                        {Number(ev.startTime.split(':')[0] || '12') < 12 ? 'AM DROP-OFF RIDERS' : 'PM PICK-UP RIDERS'} ({ev.riders.filter((r) => r.riding).length}/{ev.riders.length} riding)
+                      </Text>
+                      <View style={styles.chipsRow}>
+                        {ev.riders.map((rider) => (
+                          <Pressable
+                            key={rider.name}
+                            style={[
+                              styles.chip,
+                              rider.riding
+                                ? { backgroundColor: COLORS.slateBg, borderColor: COLORS.slateBorder }
+                                : { backgroundColor: COLORS.subtle, borderColor: COLORS.borderSubtle },
+                            ]}
+                            onPress={() => onToggleRider(ev, rider.name)}
+                          >
+                            <Ionicons
+                              name={rider.riding ? 'checkmark-circle' : 'close-circle-outline'}
+                              size={13}
+                              color={rider.riding ? COLORS.slate : COLORS.inkMuted}
+                            />
+                            <Text
+                              style={[
+                                styles.chipLabel,
+                                rider.riding
+                                  ? { color: COLORS.slate }
+                                  : { color: COLORS.inkMuted, textDecorationLine: 'line-through' },
+                              ]}
+                            >
+                              {rider.name}
+                              {!rider.riding ? ' · Not riding' : ''}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    </View>
+                  )}
 
                   <View style={styles.chipsRow}>
                     {ev.logisticsChips.map((chip) => (

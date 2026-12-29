@@ -60,6 +60,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/magic-links", s.handleCreateMagicLink)
 	mux.HandleFunc("GET /v1/share/{token}", s.handleShareView)
 	mux.HandleFunc("POST /v1/share/{token}/chips/{chipId}/claim", s.handleShareClaimChip)
+	mux.HandleFunc("POST /v1/share/{token}/chips/claim-recurring", s.handleShareClaimRecurring)
+	mux.HandleFunc("POST /v1/share/{token}/events/{eventId}/riders", s.handleShareToggleRider)
 	mux.HandleFunc("POST /v1/share/{token}/proposals", s.handleShareProposal)
 	mux.HandleFunc("POST /v1/webhooks/google-calendar", s.handleCalendarWebhook)
 	mux.HandleFunc("POST /v1/webhooks/inbound-email", s.handleInboundEmailWebhook)

@@ -184,6 +184,17 @@ func (f *fakeStore) UpdateEventChips(_ context.Context, _ string, eventID string
 	return errors.New("not found")
 }
 
+func (f *fakeStore) UpdateEventRiders(_ context.Context, _ string, eventID string, riders []models.RiderStatus, updatedAt string) error {
+	for i := range f.events {
+		if f.events[i].ID == eventID {
+			f.events[i].Riders = riders
+			f.events[i].UpdatedAt = updatedAt
+			return nil
+		}
+	}
+	return errors.New("not found")
+}
+
 func (f *fakeStore) SavePushSubscription(_ context.Context, sub models.PushSubscriptionRecord) error {
 	if f.pushSubs == nil {
 		f.pushSubs = make(map[string]models.PushSubscriptionRecord)

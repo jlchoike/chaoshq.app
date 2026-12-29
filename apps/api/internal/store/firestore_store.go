@@ -47,6 +47,7 @@ type HouseholdStore interface {
 	ListMagicLinks(ctx context.Context, ownerID string) ([]models.MagicLink, error)
 	GetMagicLink(ctx context.Context, token string) (models.MagicLink, error)
 	UpdateEventChips(ctx context.Context, ownerID, eventID string, chips []models.LogisticsChip, updatedAt string) error
+	UpdateEventRiders(ctx context.Context, ownerID, eventID string, riders []models.RiderStatus, updatedAt string) error
 
 	// Web Push Subscriptions
 	SavePushSubscription(ctx context.Context, sub models.PushSubscriptionRecord) error
@@ -451,6 +452,29 @@ func (s *FirestoreStore) UpdateEventChips(ctx context.Context, ownerID, eventID 
 	}
 	_, err = ref.Update(ctx, []firestore.Update{
 		{Path: "logisticsChips", Value: chips},
+		{Path: "updatedAt", Value: updatedAt},
+	})
+	return err
+}
+
+func (s *FirestoreStore) UpdateEventRiders(ctx context.Context, ownerID, eventID string, riders []models.RiderStatus, updatedAt string) error {
+	if s.client == nil {
+		return errors.New("firestore client is nil")
+	}
+	ref := s.client.Collection("events").Doc(eventID)
+	snap, err := ref.Get(ctx)
+	if err != nil {
+		return err
+	}
+	var ev models.HouseholdEvent
+	if err := snap.DataTo(&ev); err != nil {
+		return err
+	}
+	if ev.OwnerID != ownerID {
+		return errors.New("event owner mismatch")
+	}
+	_, err = ref.Update(ctx, []firestore.Update{
+		{Path: "riders", Value: riders},
 		{Path: "updatedAt", Value: updatedAt},
 	})
 	return err

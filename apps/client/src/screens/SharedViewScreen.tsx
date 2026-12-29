@@ -10,8 +10,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../theme';
-import type { EventCategory, LogisticsChip } from '../types';
-import { formatReadableDate, formatTime12h } from '../utils/schedule';
+import type { EventCategory, LogisticsChip, RiderStatus } from '../types';
+import { formatReadableDate, formatShortWeekday, formatTime12h } from '../utils/schedule';
+
+const GUEST_NAME_KEY = 'chaoshq_guest_name_v1';
 
 const CATEGORY_COLOR: Record<string, string> = {
   sports: COLORS.sage,
@@ -29,12 +31,15 @@ interface SharedEvent {
   endTime: string;
   location: string;
   category: EventCategory;
+  groupTag?: string;
   logisticsChips: LogisticsChip[];
+  riders?: RiderStatus[];
 }
 
 interface SharedSchedulePayload {
   label: string;
   permission: 'view_only' | 'claim_logistics' | 'propose_changes';
+  groupTag?: string;
   expiresAt: string;
   events: SharedEvent[];
 }
@@ -43,8 +48,32 @@ interface SharedViewScreenProps {
   token: string;
 }
 
+function loadSavedGuestName(): string {
+  if (typeof window === 'undefined' || !window.localStorage) return '';
+  try {
+    return window.localStorage.getItem(GUEST_NAME_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveGuestName(name: string): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(GUEST_NAME_KEY, name);
+  } catch {
+    // ignore private browsing storage errors
+  }
+}
+
+function getLegLabel(ev: SharedEvent): string {
+  const { weekday } = formatShortWeekday(ev.date);
+  const hour = Number(ev.startTime.split(':')[0] || '12');
+  return `${weekday} ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
 /**
- * Zero-login public caregiver & family coordination view for /share/[token].
+ * Zero-login public caregiver & carpool coordination view for /share/[token].
  * Strictly backed by SharedEventProjection (private_busy work blocks, Google
  * Calendar IDs, and internal Don't Forget tasks are never sent by the server).
  */
@@ -52,11 +81,17 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
   const [data, setData] = useState<SharedSchedulePayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [guestName, setGuestName] = useState('');
+  const [guestName, setGuestName] = useState(() => loadSavedGuestName());
   const [proposalNote, setProposalNote] = useState('');
   const [busyChipId, setBusyChipId] = useState<string | null>(null);
+  const [busyRiderKey, setBusyRiderKey] = useState<string | null>(null);
   const [submittingProposal, setSubmittingProposal] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+
+  const handleGuestNameChange = (val: string) => {
+    setGuestName(val);
+    saveGuestName(val);
+  };
 
   const loadShare = async () => {
     setLoading(true);
@@ -83,12 +118,24 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
   const canClaim = data?.permission === 'claim_logistics' || data?.permission === 'propose_changes';
   const canPropose = data?.permission === 'propose_changes';
 
+  const countMatchingFutureRuns = (seed: SharedEvent, chipType: string): number => {
+    if (!data) return 0;
+    const seedLeg = getLegLabel(seed);
+    return data.events.filter(
+      (ev) =>
+        ev.date >= seed.date &&
+        ev.startTime === seed.startTime &&
+        getLegLabel(ev) === seedLeg &&
+        ev.logisticsChips.some((c) => c.type === chipType)
+    ).length;
+  };
+
   const handleToggleChip = async (chip: LogisticsChip) => {
     if (!canClaim || busyChipId) return;
     const trimmedName = guestName.trim();
     const unclaim = chip.claimed;
     if (!unclaim && !trimmedName) {
-      setBanner('Enter your name above (e.g. Grandma or Uncle Ben) before claiming a spot.');
+      setBanner('Enter your name above (e.g. Sarah or Mike) before claiming a spot.');
       return;
     }
     setBusyChipId(chip.id);
@@ -118,6 +165,83 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
       setBanner('Network error — please try again.');
     } finally {
       setBusyChipId(null);
+    }
+  };
+
+  const handleClaimRecurring = async (ev: SharedEvent, chip: LogisticsChip) => {
+    if (!canClaim || busyChipId) return;
+    const trimmedName = guestName.trim();
+    if (!trimmedName) {
+      setBanner('Enter your name above (e.g. Sarah) before claiming recurring runs.');
+      return;
+    }
+    setBusyChipId(chip.id);
+    setBanner(null);
+    try {
+      const res = await fetch(`/v1/share/${encodeURIComponent(token)}/chips/claim-recurring`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chipId: chip.id, guestName: trimmedName, unclaim: false }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        setBanner(body.error || 'Could not claim recurring runs.');
+        return;
+      }
+      const updatedList = (body.events || []) as SharedEvent[];
+      const byId = new Map(updatedList.map((u) => [u.id, u]));
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              events: prev.events.map((item) => byId.get(item.id) || item),
+            }
+          : prev
+      );
+      const leg = getLegLabel(ev);
+      const skippedMsg = body.skippedCount > 0 ? ` (${body.skippedCount} already claimed by another parent)` : '';
+      setBanner(`Claimed ${body.updatedCount} ${leg} runs for ${trimmedName}${skippedMsg}.`);
+    } catch {
+      setBanner('Network error — please try again.');
+    } finally {
+      setBusyChipId(null);
+    }
+  };
+
+  const handleToggleRider = async (ev: SharedEvent, rider: RiderStatus) => {
+    if (!canClaim || busyRiderKey) return;
+    const key = `${ev.id}:${rider.name}`;
+    setBusyRiderKey(key);
+    setBanner(null);
+    try {
+      const res = await fetch(`/v1/share/${encodeURIComponent(token)}/events/${encodeURIComponent(ev.id)}/riders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ riderName: rider.name, riding: !rider.riding }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        setBanner(body.error || 'Could not update rider status.');
+        return;
+      }
+      const updatedEvent = body.event as SharedEvent;
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              events: prev.events.map((item) => (item.id === updatedEvent.id ? updatedEvent : item)),
+            }
+          : prev
+      );
+      setBanner(
+        !rider.riding
+          ? `${rider.name} is back on for ${formatReadableDate(ev.date)} (${formatTime12h(ev.startTime)}).`
+          : `Marked ${rider.name} as NOT riding on ${formatReadableDate(ev.date)} (${formatTime12h(ev.startTime)}).`
+      );
+    } catch {
+      setBanner('Network error — please try again.');
+    } finally {
+      setBusyRiderKey(null);
     }
   };
 
@@ -165,9 +289,9 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
             <Ionicons name="shield-checkmark-outline" size={14} color={COLORS.sage} />
             <Text style={styles.permText}>
               {canPropose
-                ? 'Can pitch in & suggest updates'
+                ? 'Can claim runs, toggle riders & send updates'
                 : canClaim
-                ? 'Can pitch in on helper spots'
+                ? 'Can claim runs & toggle riders'
                 : 'View-only link'}
             </Text>
           </View>
@@ -192,12 +316,14 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
           <>
             {(canClaim || canPropose) && (
               <View style={styles.card}>
-                <Text style={styles.fieldLabel}>Your name (so the family knows who's helping)</Text>
+                <Text style={styles.fieldLabel}>
+                  Your name (saved on this device so you only type it once)
+                </Text>
                 <TextInput
                   style={styles.input}
                   value={guestName}
-                  onChangeText={setGuestName}
-                  placeholder="e.g., Grandma, Coach Sam, Sarah (carpool)"
+                  onChangeText={handleGuestNameChange}
+                  placeholder="e.g., Sarah, Mike, Grandma, Coach Sam"
                   maxLength={50}
                 />
               </View>
@@ -211,6 +337,11 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
             ) : (
               data.events.map((ev) => {
                 const accentColor = CATEGORY_COLOR[ev.category] || COLORS.amber;
+                const isMorning = Number(ev.startTime.split(':')[0] || '12') < 12;
+                const legLabel = getLegLabel(ev);
+                const riders = ev.riders || [];
+                const activeCount = riders.filter((r) => r.riding).length;
+
                 return (
                   <View key={ev.id} style={[styles.eventCard, { borderLeftColor: accentColor }]}>
                     <View style={styles.eventTop}>
@@ -220,9 +351,45 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
                       </Text>
                     </View>
                     <Text style={styles.eventTitle}>{ev.title}</Text>
-                    {ev.location ? (
-                      <Text style={styles.locationText}>📍 {ev.location}</Text>
-                    ) : null}
+                    {ev.location ? <Text style={styles.locationText}>📍 {ev.location}</Text> : null}
+
+                    {riders.length > 0 && (
+                      <View style={{ marginTop: 10 }}>
+                        <Text style={styles.whoLabel}>
+                          {isMorning ? 'AM DROP-OFF RIDERS' : 'PM PICK-UP RIDERS'} ({activeCount}/{riders.length} riding · tap to toggle)
+                        </Text>
+                        <View style={styles.chipRow}>
+                          {riders.map((rider) => (
+                            <Pressable
+                              key={rider.name}
+                              style={[
+                                styles.riderPill,
+                                rider.riding ? styles.riderOn : styles.riderOff,
+                              ]}
+                              onPress={() => handleToggleRider(ev, rider)}
+                              disabled={!canClaim || busyRiderKey === `${ev.id}:${rider.name}`}
+                            >
+                              <Ionicons
+                                name={rider.riding ? 'checkmark-circle' : 'close-circle-outline'}
+                                size={14}
+                                color={rider.riding ? COLORS.slate : COLORS.inkMuted}
+                              />
+                              <Text
+                                style={[
+                                  styles.riderText,
+                                  rider.riding
+                                    ? { color: COLORS.slate }
+                                    : { color: COLORS.inkMuted, textDecorationLine: 'line-through' },
+                                ]}
+                              >
+                                {rider.name}
+                                {!rider.riding ? ' · Not riding' : ''}
+                              </Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      </View>
+                    )}
 
                     {ev.logisticsChips && ev.logisticsChips.length > 0 && (
                       <View style={{ marginTop: 10 }}>
@@ -230,26 +397,46 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
                         <View style={styles.chipRow}>
                           {ev.logisticsChips.map((chip) => {
                             const claimed = chip.claimed;
+                            const futureCount = !claimed ? countMatchingFutureRuns(ev, chip.type) : 0;
                             return (
-                              <Pressable
-                                key={chip.id}
-                                style={[
-                                  styles.chip,
-                                  claimed ? styles.chipClaimed : styles.chipOpen,
-                                  !canClaim && { opacity: 0.85 },
-                                ]}
-                                onPress={() => handleToggleChip(chip)}
-                                disabled={!canClaim || busyChipId === chip.id}
-                              >
-                                <Ionicons
-                                  name={claimed ? 'checkmark-circle' : 'hand-left-outline'}
-                                  size={14}
-                                  color={claimed ? COLORS.sage : '#92400E'}
-                                />
-                                <Text style={[styles.chipText, claimed ? { color: COLORS.sage } : { color: '#92400E' }]}>
-                                  {chip.label} · {claimed ? `${chip.assignee}'s on it` : 'Pitch in'}
-                                </Text>
-                              </Pressable>
+                              <React.Fragment key={chip.id}>
+                                <Pressable
+                                  style={[
+                                    styles.chip,
+                                    claimed ? styles.chipClaimed : styles.chipOpen,
+                                    !canClaim && { opacity: 0.85 },
+                                  ]}
+                                  onPress={() => handleToggleChip(chip)}
+                                  disabled={!canClaim || busyChipId === chip.id}
+                                >
+                                  <Ionicons
+                                    name={claimed ? 'checkmark-circle' : 'hand-left-outline'}
+                                    size={14}
+                                    color={claimed ? COLORS.sage : '#92400E'}
+                                  />
+                                  <Text
+                                    style={[
+                                      styles.chipText,
+                                      claimed ? { color: COLORS.sage } : { color: '#92400E' },
+                                    ]}
+                                  >
+                                    {chip.label} · {claimed ? `${chip.assignee}'s on it` : 'Pitch in'}
+                                  </Text>
+                                </Pressable>
+
+                                {canClaim && !claimed && futureCount >= 2 && (
+                                  <Pressable
+                                    style={styles.recurringBtn}
+                                    onPress={() => handleClaimRecurring(ev, chip)}
+                                    disabled={busyChipId === chip.id}
+                                  >
+                                    <Ionicons name="repeat-outline" size={13} color={COLORS.inkPrimary} />
+                                    <Text style={styles.recurringBtnText}>
+                                      Claim all {legLabel}s ({futureCount})
+                                    </Text>
+                                  </Pressable>
+                                )}
+                              </React.Fragment>
                             );
                           })}
                         </View>
@@ -377,7 +564,7 @@ const styles = StyleSheet.create({
   eventTitle: { fontSize: 16, fontWeight: '700', color: COLORS.inkPrimary, marginTop: 4 },
   locationText: { fontSize: 13, color: COLORS.inkSecondary, marginTop: 2 },
   whoLabel: { fontSize: 10, fontWeight: '700', color: COLORS.inkMuted, letterSpacing: 0.6, marginBottom: 6 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -390,6 +577,30 @@ const styles = StyleSheet.create({
   chipOpen: { backgroundColor: COLORS.amberBg, borderColor: COLORS.amberBorder },
   chipClaimed: { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder },
   chipText: { fontSize: 12, fontWeight: '600' },
+  recurringBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.subtle,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  recurringBtnText: { fontSize: 11, fontWeight: '700', color: COLORS.inkPrimary },
+  riderPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  riderOn: { backgroundColor: COLORS.slateBg, borderColor: COLORS.slateBorder },
+  riderOff: { backgroundColor: COLORS.subtle, borderColor: COLORS.borderSubtle },
+  riderText: { fontSize: 12, fontWeight: '600' },
   title: { fontSize: 15, fontWeight: '700', color: COLORS.inkPrimary },
   muted: { fontSize: 13, color: COLORS.inkSecondary, lineHeight: 19 },
   fieldLabel: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary },

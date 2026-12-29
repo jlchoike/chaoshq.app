@@ -36,6 +36,8 @@ export interface PlaybookConfig {
   note: string;
   morningTime?: string; // HH:MM
   afternoonTime?: string; // HH:MM
+  morningRiders?: string[];
+  afternoonRiders?: string[];
 }
 
 export type PlaybookEventDraft = Omit<HouseholdEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>;
@@ -218,6 +220,21 @@ export function generatePlaybookPlan(
   if (templateId === 'school_carpool') {
     const amStart = config.morningTime || '07:45';
     const pmStart = config.afternoonTime || '15:15';
+    const amRiderList = (config.morningRiders && config.morningRiders.length > 0
+      ? config.morningRiders
+      : ['Maya', 'Leo', 'Sam']
+    )
+      .map((n) => n.trim())
+      .filter(Boolean)
+      .slice(0, 12);
+    const pmRiderList = (config.afternoonRiders && config.afternoonRiders.length > 0
+      ? config.afternoonRiders
+      : amRiderList
+    )
+      .map((n) => n.trim())
+      .filter(Boolean)
+      .slice(0, 12);
+
     const totalDays = weeks * 7;
     for (let i = 0; i < totalDays; i++) {
       const date = addDays(startDate, i);
@@ -235,6 +252,7 @@ export function generatePlaybookPlan(
         groupTag,
         notes: note || 'Carpool drop-off run',
         logisticsChips: [chip(nextChipId(), 'carpool', 'Drop-off Driver')],
+        riders: amRiderList.map((name) => ({ name, riding: true })),
       });
       events.push({
         title: `${title} — Afternoon Pick-Up`,
@@ -248,6 +266,7 @@ export function generatePlaybookPlan(
         groupTag,
         notes: note || 'Carpool pick-up run',
         logisticsChips: [chip(nextChipId(), 'pickup', 'Pick-up Driver')],
+        riders: pmRiderList.map((name) => ({ name, riding: true })),
       });
     }
   } else if (templateId === 'sports_season') {

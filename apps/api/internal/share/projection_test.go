@@ -144,3 +144,48 @@ func TestProjectAndClaimRespectsGroupTagScope(t *testing.T) {
 		t.Fatalf("expected ErrChipNotFound for out-of-scope chip, got %v", err)
 	}
 }
+
+func TestClaimRecurringChipsAndToggleRider(t *testing.T) {
+	// 2027-01-05, 2027-01-12, 2027-01-19 are Tuesdays
+	events := []models.HouseholdEvent{
+		{
+			ID: "tue-1-am", Date: "2027-01-05", StartTime: "07:45", Visibility: "family_shared", GroupTag: "carpool-1",
+			LogisticsChips: []models.LogisticsChip{{ID: "c1", Type: "carpool", Label: "Drop-off Driver"}},
+			Riders:         []models.RiderStatus{{Name: "Maya", Riding: true}, {Name: "Leo", Riding: true}},
+		},
+		{
+			ID: "tue-1-pm", Date: "2027-01-05", StartTime: "15:15", Visibility: "family_shared", GroupTag: "carpool-1",
+			LogisticsChips: []models.LogisticsChip{{ID: "c1-pm", Type: "pickup", Label: "Pick-up Driver"}},
+			Riders:         []models.RiderStatus{{Name: "Maya", Riding: true}, {Name: "Leo", Riding: true}},
+		},
+		{
+			ID: "tue-2-am", Date: "2027-01-12", StartTime: "07:45", Visibility: "family_shared", GroupTag: "carpool-1",
+			LogisticsChips: []models.LogisticsChip{{ID: "c2", Type: "carpool", Label: "Drop-off Driver", Claimed: true, Assignee: "Mike"}},
+		},
+		{
+			ID: "tue-3-am", Date: "2027-01-19", StartTime: "07:45", Visibility: "family_shared", GroupTag: "carpool-1",
+			LogisticsChips: []models.LogisticsChip{{ID: "c3", Type: "carpool", Label: "Drop-off Driver"}},
+		},
+	}
+
+	// Sarah claims all Tuesday AMs -> claims tue-1-am and tue-3-am, skips Mike's tue-2-am, ignores PM
+	updated, skipped, err := ClaimRecurringChips(events, "carpool-1", "c1", "Sarah", false)
+	if err != nil {
+		t.Fatalf("ClaimRecurringChips error: %v", err)
+	}
+	if len(updated) != 2 || skipped != 1 {
+		t.Fatalf("expected 2 updated and 1 skipped (Mike), got updated=%d skipped=%d", len(updated), skipped)
+	}
+
+	// Toggle Leo to Not Riding on Tuesday AM ONLY (PM remains untouched)
+	toggled, err := ToggleRiderOnEvent(events, "carpool-1", "tue-1-am", "Leo", false)
+	if err != nil {
+		t.Fatalf("ToggleRiderOnEvent error: %v", err)
+	}
+	if toggled.Riders[1].Name != "Leo" || toggled.Riders[1].Riding != false {
+		t.Fatalf("expected Leo riding=false on AM, got %+v", toggled.Riders)
+	}
+	if events[1].Riders[1].Riding != true {
+		t.Fatalf("expected PM rider status unchanged")
+	}
+}

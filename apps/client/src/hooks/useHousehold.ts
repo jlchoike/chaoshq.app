@@ -289,6 +289,12 @@ export function useHousehold(
       onToast("Added to Who's On It.");
     },
 
+    toggleRider: async (event: HouseholdEvent, riderName: string) => {
+      const u = await ensureSignedIn();
+      if (!u) return;
+      await householdStore.toggleEventRider(event, riderName);
+    },
+
     createTask: async (draft: Omit<HouseholdTask, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => {
       const u = await ensureSignedIn();
       if (!u) return;
