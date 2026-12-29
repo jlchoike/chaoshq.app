@@ -21,6 +21,8 @@ import { formatDateISO } from './src/utils/schedule';
 import { WorkspaceConfirmModal } from './src/components/WorkspaceConfirmModal';
 import { WelcomeTourModal } from './src/components/WelcomeTourModal';
 import { ScreenGuideOverlay } from './src/components/ScreenGuideOverlay';
+import { InstallAppBanner } from './src/components/InstallAppBanner';
+import { InstallAppModal } from './src/components/InstallAppModal';
 import {
   advanceWelcomeStep,
   completeWelcome,
@@ -32,6 +34,14 @@ import {
   shouldShowScreenTip,
   WELCOME_STEPS,
 } from './src/services/guideEngine';
+import {
+  detectInstallMode,
+  dismissInstallBanner,
+  isInstallBannerDismissed,
+  isRunningStandalone,
+  type BeforeInstallPromptEvent,
+} from './src/services/pwaInstall';
+import { registerServiceWorker, syncAppBadge } from './src/utils/pwa';
 import { BoardScreen } from './src/screens/BoardScreen';
 import { TriageScreen } from './src/screens/TriageScreen';
 import { PaperBridgeScreen } from './src/screens/PaperBridgeScreen';
@@ -41,10 +51,23 @@ export default function App() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 860;
 
-  const [activeTab, setActiveTab] = useState<NavTab>('day');
+  const [activeTab, setActiveTab] = useState<NavTab>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
+      if (tabParam === 'day' || tabParam === 'week' || tabParam === 'month' || tabParam === 'triage' || tabParam === 'paper' || tabParam === 'reminders') {
+        return tabParam;
+      }
+    }
+    return 'day';
+  });
   const [selectedDate, setSelectedDate] = useState<string>(() => formatDateISO(new Date()));
   const [toast, setToast] = useState<string | null>(null);
   const [guideState, setGuideState] = useState(() => loadPersistedGuideState());
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => isRunningStandalone());
+  const [installBannerDismissed, setInstallBannerDismissed] = useState<boolean>(() => isInstallBannerDismissed());
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [installingApp, setInstallingApp] = useState(false);
 
   useEffect(() => {
     persistGuideState(guideState);
@@ -88,21 +111,66 @@ export default function App() {
 
   const household = useHousehold(selectedDate, showToast, () => setActiveTab('triage'));
 
-  // Inject Fridge Sheet @media print CSS and Google Identity Services (GSI) script on Web
+  const installMode = detectInstallMode({
+    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+    isStandalone,
+    hasDeferredPrompt: Boolean(deferredPrompt),
+  });
+
+  const handleTriggerNativeInstall = async () => {
+    if (!deferredPrompt || installingApp) return;
+    setInstallingApp(true);
+    try {
+      await deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setIsStandalone(true);
+        setInstallModalOpen(false);
+        setDeferredPrompt(null);
+        showToast('ChaosHQ is being added to your device!');
+      }
+    } catch {
+      // Ignore canceled/unsupported prompt errors
+    } finally {
+      setInstallingApp(false);
+    }
+  };
+
+  const handleDismissInstallBanner = () => {
+    dismissInstallBanner();
+    setInstallBannerDismissed(true);
+  };
+
+  // Inject Fridge Sheet @media print CSS, PWA Service Worker, install listeners, and Google GSI script on Web
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     document.title = 'ChaosHQ — Family Schedule, Inbox & Fridge Sheet';
+    registerServiceWorker();
+
     const styleEl = document.createElement('style');
     styleEl.id = 'chaoshq-print-css';
     styleEl.textContent = `
       @media print {
         body { background: #ffffff !important; }
-        #top-header, #mobile-nav, #preview-banner, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #screen-guide-overlay, #toast-bar {
+        #top-header, #mobile-nav, #preview-banner, #install-banner, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #screen-guide-overlay, #toast-bar {
           display: none !important;
         }
       }
     `;
     document.head.appendChild(styleEl);
+
+    const onBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setIsStandalone(true);
+      setDeferredPrompt(null);
+      setInstallModalOpen(false);
+      showToast('ChaosHQ installed! Open it anytime from your home screen.');
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('appinstalled', onAppInstalled);
 
     let scriptEl = document.getElementById('google-gsi-client') as HTMLScriptElement | null;
     if (!scriptEl) {
@@ -117,10 +185,18 @@ export default function App() {
       initGoogleAuth();
     }
 
-    return () => styleEl.remove();
+    return () => {
+      styleEl.remove();
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
   }, []);
 
   const pendingTriageCount = household.triageDiffs.filter((d) => d.status === 'pending').length;
+
+  useEffect(() => {
+    syncAppBadge(pendingTriageCount);
+  }, [pendingTriageCount]);
   const embedded = isEmbeddedPreview();
 
   const navItems: { id: NavTab; label: string; icon: keyof typeof Ionicons.glyphMap; badge?: number }[] = [
@@ -183,6 +259,17 @@ export default function App() {
           )}
 
           <View style={styles.headerActions}>
+            {Platform.OS === 'web' && installMode !== 'installed' && (
+              <Pressable
+                style={styles.installHeaderBtn}
+                onPress={() => setInstallModalOpen(true)}
+                accessibilityLabel="Install ChaosHQ app"
+              >
+                <Ionicons name="download-outline" size={15} color={COLORS.sage} />
+                {isDesktop && <Text style={styles.installHeaderBtnText}>Install</Text>}
+              </Pressable>
+            )}
+
             <Pressable
               style={styles.guideBtn}
               onPress={handleReplayGuides}
@@ -261,6 +348,21 @@ export default function App() {
               <Text style={styles.secondaryBtnText}>Load Sample Week</Text>
             </Pressable>
           </View>
+        )}
+
+        {Platform.OS === 'web' && (
+          <InstallAppBanner
+            visible={!installBannerDismissed && !guideState.welcomeOpen && installMode !== 'installed'}
+            mode={installMode}
+            onPressInstall={() => {
+              if (installMode === 'native_prompt') {
+                void handleTriggerNativeInstall();
+              } else {
+                setInstallModalOpen(true);
+              }
+            }}
+            onDismiss={handleDismissInstallBanner}
+          />
         )}
 
         <ScreenGuideOverlay
@@ -345,6 +447,14 @@ export default function App() {
         onSkip={handleTourSkip}
       />
 
+      <InstallAppModal
+        visible={installModalOpen}
+        mode={installMode}
+        installing={installingApp}
+        onTriggerNativeInstall={handleTriggerNativeInstall}
+        onClose={() => setInstallModalOpen(false)}
+      />
+
       {!isDesktop && (
         <View style={styles.mobileNav} nativeID="mobile-nav">
           {navItems.map((item) => {
@@ -422,6 +532,8 @@ const styles = StyleSheet.create({
   badge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 999, backgroundColor: COLORS.triage, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  installHeaderBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.sageBg, borderWidth: 1, borderColor: COLORS.sageBorder, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
+  installHeaderBtnText: { color: COLORS.sage, fontSize: 12, fontWeight: '700' },
   guideBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.subtle, borderWidth: 1, borderColor: COLORS.borderSubtle, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
   guideBtnText: { color: COLORS.inkSecondary, fontSize: 12, fontWeight: '600' },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.inkPrimary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },

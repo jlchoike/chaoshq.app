@@ -1,0 +1,45 @@
+{
+  "name": "ChaosHQ — Family Schedule & Inbox",
+  "short_name": "ChaosHQ",
+  "description": "Your family's calm home base for plans, helpers, Inbox review, and the Fridge Sheet.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAF8F5",
+  "theme_color": "#1C1917",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Today's Plan",
+      "short_name": "Today",
+      "url": "/?tab=day",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Scan Calendar Photo",
+      "short_name": "Inbox",
+      "url": "/?tab=triage",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Fridge Sheet",
+      "short_name": "Fridge Sheet",
+      "url": "/?tab=paper",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

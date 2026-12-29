@@ -425,6 +425,9 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 	if cleanPath != "." && cleanPath != "" && !strings.HasPrefix(cleanPath, "..") {
 		candidate := filepath.Join(s.DistDir, cleanPath)
 		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			if cleanPath == "sw.js" || cleanPath == "manifest.json" {
+				w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+			}
 			http.ServeFile(w, r, candidate)
 			return
 		}

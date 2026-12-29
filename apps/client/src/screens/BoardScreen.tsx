@@ -30,6 +30,7 @@ import {
   formatTime12h,
   getWeekStart,
 } from '../utils/schedule';
+import { shareOrCopyText } from '../utils/pwa';
 
 interface BoardScreenProps {
   mode: Extract<NavTab, 'day' | 'week' | 'month'>;
@@ -138,16 +139,17 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
 
   const handleCopyDay = async () => {
     const text = formatCopyDayText(selectedDate, events, tasks, false);
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-      try {
-        await navigator.clipboard.writeText(text);
-        onToast("Copied today's plan for texting (private blocks hidden).");
-        return;
-      } catch {
-        // fall through
-      }
+    const outcome = await shareOrCopyText({
+      title: `ChaosHQ — ${formatReadableDate(selectedDate)}`,
+      text,
+    });
+    if (outcome === 'shared') {
+      onToast("Shared today's plan (private blocks hidden).");
+    } else if (outcome === 'copied') {
+      onToast("Copied today's plan for texting (private blocks hidden).");
+    } else if (outcome === 'failed') {
+      onToast("Today's plan is ready to share.");
     }
-    onToast("Today's plan is ready to share.");
   };
 
   const shiftRange = (delta: number) => {
