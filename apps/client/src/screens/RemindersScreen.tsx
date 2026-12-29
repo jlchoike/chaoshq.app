@@ -75,7 +75,7 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
             id: `nudge-chip-${ev.id}`,
             title: `${ev.title} still needs a helper`,
             detail: `${unclaimed.map((c) => `${c.type}: ${c.label}`).join(', ')} · Tap to open ${ev.date}`,
-            kind: 'Needs Helper',
+            kind: "Who's On It",
             targetMode: 'day',
             targetDate: ev.date,
           });

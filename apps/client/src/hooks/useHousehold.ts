@@ -286,7 +286,7 @@ export function useHousehold(
       const u = await ensureSignedIn();
       if (!u) return;
       await householdStore.attachEventChip(event, chip);
-      onToast('Added to Who’s Got What.');
+      onToast("Added to Who's On It.");
     },
 
     createTask: async (draft: Omit<HouseholdTask, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => {

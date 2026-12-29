@@ -100,7 +100,7 @@ export function buildGoogleCalendarEventPayload(
 ): Record<string, unknown> {
   const chipNotes =
     event.logisticsChips.length > 0
-      ? `\n\nLogistics:\n${event.logisticsChips
+      ? `\n\nWho's On It:\n${event.logisticsChips
           .map((c) => `- [${c.claimed ? 'x' : ' '}] ${c.type}: ${c.label}${c.assignee ? ` (${c.assignee})` : ''}`)
           .join('\n')}`
       : '';

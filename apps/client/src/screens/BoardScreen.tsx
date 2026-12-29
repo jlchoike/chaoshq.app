@@ -334,13 +334,13 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                           {chip.type.toUpperCase()}
                         </Text>
                         <Text style={[styles.chipLabel, chip.claimed && styles.chipTextClaimed]}>
-                          {chip.label} · {chip.claimed ? `${chip.assignee || 'Someone'}'s got it` : 'Needs someone'}
+                          {chip.label} · {chip.claimed ? `${chip.assignee || 'Someone'}'s on it` : 'Needs someone'}
                         </Text>
                       </Pressable>
                     ))}
                     <Pressable style={styles.addChipBtn} onPress={() => setChipModalEvent(ev)}>
                       <Ionicons name="add" size={13} color={COLORS.inkMuted} />
-                      <Text style={styles.addChipText}>Helper</Text>
+                      <Text style={styles.addChipText}>Pitch In</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -699,12 +699,12 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
         </View>
       </Modal>
 
-      {/* Who's Got What Modal */}
+      {/* Who's On It Modal */}
       <Modal visible={Boolean(chipModalEvent)} transparent animationType="fade" onRequestClose={() => setChipModalEvent(null)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.cardTitle}>Who's Got What?</Text>
+              <Text style={styles.cardTitle}>Who's On It?</Text>
               <Pressable onPress={() => setChipModalEvent(null)}>
                 <Ionicons name="close" size={20} color={COLORS.inkSecondary} />
               </Pressable>
@@ -732,7 +732,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
               placeholder="e.g., Pickup after practice, Orange slices"
               maxLength={60}
             />
-            <Text style={styles.fieldLabel}>Who's got it? (leave blank if still open)</Text>
+            <Text style={styles.fieldLabel}>Who's on it? (leave blank if still open)</Text>
             <TextInput style={styles.input} value={chipAssignee} onChangeText={setChipAssignee} placeholder="e.g., Jamie, Grandma Linda" />
             <View style={styles.modalFooter}>
               <Pressable style={styles.secondaryBtn} onPress={() => setChipModalEvent(null)}>

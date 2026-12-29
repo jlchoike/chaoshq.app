@@ -79,7 +79,7 @@ export function formatCopyDayText(
         const chipSummary = ev.logisticsChips
           .map((c: LogisticsChip) => `${c.type}: ${c.label}${c.assignee ? ` (${c.assignee})` : ' [needs someone]'}`)
           .join(' · ');
-        lines.push(`  Helpers: ${chipSummary}`);
+        lines.push(`  Who's On It: ${chipSummary}`);
       }
     }
   }
