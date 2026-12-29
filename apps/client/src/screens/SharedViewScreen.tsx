@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { auth, signInWithGooglePopup } from '../firebase';
 import { buildSampleData } from '../sampleData';
+import { getSharedLinkGuide } from '../services/guideEngine';
 import { COLORS } from '../theme';
 import type { EventCategory, LogisticsChip, RiderStatus } from '../types';
 import { formatReadableDate, formatShortWeekday, formatTime12h } from '../utils/schedule';
@@ -451,38 +452,35 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
           </View>
         </View>
 
-        {showSharedGuide && (
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: COLORS.slateBg, borderColor: COLORS.slateBorder, gap: 6 },
-            ]}
-          >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Ionicons name="compass-outline" size={16} color={COLORS.slate} />
-                <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary }}>
-                  Quick Guide · How to use this shared schedule
-                </Text>
+        {showSharedGuide && (() => {
+          const sharedGuide = getSharedLinkGuide(data?.permission || 'view_only', isDemoLink);
+          return (
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: COLORS.slateBg, borderColor: COLORS.slateBorder, gap: 6 },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                  <Ionicons name="compass-outline" size={16} color={COLORS.slate} />
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary }}>
+                    {sharedGuide.title}
+                  </Text>
+                </View>
+                <Pressable onPress={dismissSharedGuide}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.slate }}>Got it</Text>
+                </Pressable>
               </View>
-              <Pressable onPress={dismissSharedGuide}>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.slate }}>Got it</Text>
-              </Pressable>
+              {sharedGuide.steps.map((s) => (
+                <Text key={s.bold} style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 18 }}>
+                  <Text style={{ fontWeight: '700', color: COLORS.inkPrimary }}>{s.bold}</Text>
+                  {s.detail}
+                </Text>
+              ))}
             </View>
-            <Text style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 18 }}>
-              <Text style={{ fontWeight: '700', color: COLORS.inkPrimary }}>1. Enter your name once: </Text>
-              Tap any open helper pill to claim a run — or tap “Claim all [Day AM/PM]” to take your recurring days in 1 tap.
-            </Text>
-            <Text style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 18 }}>
-              <Text style={{ fontWeight: '700', color: COLORS.inkPrimary }}>2. Toggle AM / PM riders: </Text>
-              Tap a kid’s name on any run to mark them as not riding for that specific morning or afternoon.
-            </Text>
-            <Text style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 18 }}>
-              <Text style={{ fontWeight: '700', color: COLORS.inkPrimary }}>3. Already use ChaosHQ? </Text>
-              Tap “Add to My Board” below so these runs appear alongside your own private family calendar.
-            </Text>
-          </View>
-        )}
+          );
+        })()}
 
         {data && (
           <View style={[styles.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>

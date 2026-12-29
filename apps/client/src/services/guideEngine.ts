@@ -31,12 +31,19 @@ export interface GuideState {
   dismissedTabs: Record<NavTab, boolean>;
 }
 
+export type GuideMode = 'preview' | 'signed_in';
+
+export interface SharedGuideContent {
+  title: string;
+  steps: { bold: string; detail: string }[];
+}
+
 export const WELCOME_STEPS: WelcomeStep[] = [
   {
     id: 'welcome',
     title: 'Welcome to ChaosHQ',
     body: 'Your family’s calm home base for school runs, activities, appointments, and reminders — sitting right on top of Google Calendar and Google Tasks.',
-    highlight: 'Explore Preview Mode freely, then sign in with Google whenever you’re ready to save your family’s plans.',
+    highlight: 'Everything you add here stays in sync with your family — sign in with Google once and your board is ready.',
     targetTab: 'day',
     icon: 'home-outline',
   },
@@ -44,7 +51,7 @@ export const WELCOME_STEPS: WelcomeStep[] = [
     id: 'playbooks',
     title: 'Start in 30 Seconds with Playbooks',
     body: 'Pick a Family Playbook — like School Carpool, Sports Season, Sitter Night, or Meal Train — to auto-build runs, AM/PM riders, and Who’s On It? spots in one tap.',
-    highlight: 'Invite neighbors by Email or SMS right during setup — or open "My Playbooks" anytime to invite more people and extend runs by +2 weeks.',
+    highlight: 'Invite neighbors by Email or native Phone Messages (SMS) right during setup — or open "My Playbooks" anytime to invite more people and extend runs by +2 weeks.',
     targetTab: 'day',
     icon: 'sparkles-outline',
   },
@@ -76,11 +83,66 @@ export const WELCOME_STEPS: WelcomeStep[] = [
     id: 'channels-headsup',
     title: 'Push Alerts, Email, SMS & Fridge Sheet',
     body: 'Turn on live Web Push phone alerts (silent during Do Not Disturb) so you hear immediately when a neighbor claims a spot or Inbox updates arrive. Print a crisp weekly Fridge Sheet anytime.',
-    highlight: 'Check live Push, Email, and SMS channel status in Heads-Up — and replay this guide anytime with the ? Guide button.',
+    highlight: 'Check live Push, Email, and Native SMS status in Heads-Up — and replay this guide anytime with the ? Guide button.',
     targetTab: 'reminders',
     icon: 'notifications-outline',
   },
 ];
+
+export const PREVIEW_WELCOME_STEPS: WelcomeStep[] = [
+  {
+    id: 'welcome',
+    title: 'Explore ChaosHQ with a Sample Family Week',
+    body: 'You’re browsing a live sample week (school drop-offs, soccer, dentist, and family dinner) so you can see how ChaosHQ tames a real household schedule.',
+    highlight: 'Click around freely — nothing is saved until you sign in with Google to start your own clean family calendar.',
+    targetTab: 'day',
+    icon: 'home-outline',
+  },
+  {
+    id: 'playbooks',
+    title: 'Preview Playbooks & Magic Links',
+    body: 'Open "Playbooks" to see how School Carpool, Sports Season, Sitter Night, and Meal Train auto-build recurring runs with AM/PM riders and Who’s On It? spots.',
+    highlight: 'Want to see what a neighbor sees? Try the interactive Sample Magic Link (/share/demo) from Quick Start — zero login needed.',
+    targetTab: 'day',
+    icon: 'sparkles-outline',
+  },
+  {
+    id: 'carpools-coorganizers',
+    title: 'Multi-Family Carpools Without Merging Calendars',
+    body: 'Neighbors can claim recurring days and toggle AM/PM riders from a private-safe link, or tap "Add to My Board" if they use ChaosHQ too.',
+    highlight: 'Organizers can promote a neighbor to Co-Organizer so nobody is a bottleneck — while every family’s private plans stay hidden.',
+    targetTab: 'reminders',
+    icon: 'car-outline',
+  },
+  {
+    id: 'photo-inbox',
+    title: 'Try the Sample Inbox (Triage Firewall)',
+    body: 'Check the Inbox tab to see sample coach texts and flyers waiting for approval. Nothing touches Google Calendar until you tap Add or Update.',
+    highlight: 'Once signed in, you can snap a photo of a full-month wall calendar and approve every date in one click.',
+    targetTab: 'triage',
+    icon: 'camera-outline',
+  },
+  {
+    id: 'today',
+    title: 'Walk Through Today & Who’s On It?',
+    body: 'Look at the sample runs on Today: open amber pills show what still needs a driver, pickup, or snack, and green pills show who’s covered.',
+    highlight: 'Try "Text Today’s Plan" to preview how private work blocks are automatically hidden before texting grandparents or sitters.',
+    targetTab: 'day',
+    icon: 'today-outline',
+  },
+  {
+    id: 'channels-headsup',
+    title: 'Ready to Start Your Real Family Hub?',
+    body: 'When you sign in with Google, sample data disappears automatically and you get a clean board synced with Google Calendar, live Web Push alerts, Email, and Native Phone SMS.',
+    highlight: 'You can replay this walkthrough anytime using the ? Guide button in the top bar.',
+    targetTab: 'reminders',
+    icon: 'notifications-outline',
+  },
+];
+
+export function getWelcomeSteps(mode: GuideMode): WelcomeStep[] {
+  return mode === 'preview' ? PREVIEW_WELCOME_STEPS : WELCOME_STEPS;
+}
 
 export const SCREEN_GUIDES: Record<NavTab, ScreenGuide> = {
   day: {
@@ -91,7 +153,7 @@ export const SCREEN_GUIDES: Record<NavTab, ScreenGuide> = {
       {
         icon: 'sparkles-outline',
         label: 'Playbooks (Create, Edit & Invite)',
-        detail: 'Tap "Playbooks" above to start a Carpool/Sports/Sitter routine — or open "My Playbooks" to invite neighbors by Email/SMS and extend +2 weeks.',
+        detail: 'Tap "Playbooks" above to start a Carpool/Sports/Sitter routine — or open "My Playbooks" to invite neighbors by Email or SMS and extend +2 weeks.',
       },
       {
         icon: 'hand-left-outline',
@@ -186,12 +248,12 @@ export const SCREEN_GUIDES: Record<NavTab, ScreenGuide> = {
   reminders: {
     tab: 'reminders',
     title: 'How Heads-Up, Alerts & Sharing work',
-    summary: 'Live Web Push, Email & SMS channels, Shared Carpool Co-Organizers, Magic Links, and Email-to-Inbox.',
+    summary: 'Live Web Push, Email & Native SMS channels, Shared Carpool Co-Organizers, Magic Links, and Email-to-Inbox.',
     interactions: [
       {
         icon: 'notifications-outline',
-        label: 'Push, Email & SMS Channels',
-        detail: 'Turn on live Web Push alerts (respects Do Not Disturb), tap "Send Test Alert", and see live Push/Email/SMS status pills.',
+        label: 'Push, Email & Native SMS',
+        detail: 'Turn on live Web Push alerts (respects Do Not Disturb), tap "Send Test Alert", and see live channel status pills.',
       },
       {
         icon: 'car-outline',
@@ -206,6 +268,126 @@ export const SCREEN_GUIDES: Record<NavTab, ScreenGuide> = {
     ],
   },
 };
+
+export function getScreenGuide(tab: NavTab, mode: GuideMode): ScreenGuide {
+  const base = SCREEN_GUIDES[tab];
+  if (mode === 'signed_in') return base;
+  if (tab === 'day') {
+    return {
+      tab: 'day',
+      title: 'Previewing Today (Sample Family Week)',
+      summary: 'Walk through the sample runs below to see how ChaosHQ organizes a busy day.',
+      interactions: [
+        {
+          icon: 'hand-left-outline',
+          label: 'Explore the sample helper pills',
+          detail: 'Notice how open amber spots ("Needs someone") stand out from claimed green spots — sign in to save your own.',
+        },
+        {
+          icon: 'eye-off-outline',
+          label: 'Private work blocks stay hidden',
+          detail: 'Tap "Text Today’s Plan" to see how Busy (hidden) work events are automatically stripped before sharing.',
+        },
+        {
+          icon: 'sparkles-outline',
+          label: 'Browse all 8 Playbooks',
+          detail: 'Tap "Playbooks" above to preview Carpool, Sports Season, Sitter Night, and Meal Train templates.',
+        },
+      ],
+    };
+  }
+  if (tab === 'triage') {
+    return {
+      tab: 'triage',
+      title: 'Previewing Your Inbox (Sample Updates)',
+      summary: 'See how coach texts, flyers, and calendar photos wait here before touching your calendar.',
+      interactions: [
+        {
+          icon: 'checkmark-done-outline',
+          label: 'Inspect the sample waiting cards',
+          detail: 'Each card shows where it came from and lets you edit time/location before tapping Add or Skip.',
+        },
+        {
+          icon: 'log-in-outline',
+          label: 'Sign in to scan real photos & sync Google',
+          detail: 'Once signed in, sample cards clear automatically and you can scan full-month wall calendars or pull Google Calendar.',
+        },
+      ],
+    };
+  }
+  return {
+    ...base,
+    title: `Previewing ${base.title.replace(/^How\s+/i, '').replace(/\s+works?$/i, '')} (Sample Data)`,
+  };
+}
+
+export function getSharedLinkGuide(
+  permission: 'view_only' | 'claim_logistics' | 'propose_changes',
+  isDemo: boolean
+): SharedGuideContent {
+  if (isDemo) {
+    return {
+      title: 'Sample Magic Link · Interactive Walkthrough',
+      steps: [
+        {
+          bold: '1. Try claiming a sample run: ',
+          detail: 'Type any name above (e.g., Sarah) and tap an open amber helper pill to see how neighbors pitch in with zero login.',
+        },
+        {
+          bold: '2. Try toggling AM / PM riders: ',
+          detail: 'Tap Maya or Leo on a school run to mark them not riding for that specific leg.',
+        },
+        {
+          bold: '3. Private plans stay hidden: ',
+          detail: 'Notice that private work blocks and personal reminders are never shown on a shared link.',
+        },
+      ],
+    };
+  }
+  if (permission === 'view_only') {
+    return {
+      title: 'Quick Guide · Shared View-Only Schedule',
+      steps: [
+        {
+          bold: '1. Always live, zero login: ',
+          detail: 'Bookmark this link to check times, locations, and who’s covering pickup or driving.',
+        },
+        {
+          bold: '2. Private family plans stay hidden: ',
+          detail: 'You’re only seeing the events shared with this link.',
+        },
+        {
+          bold: '3. Already use ChaosHQ? ',
+          detail: 'Tap “Add to My Board” below so these plans appear alongside your own private family calendar.',
+        },
+      ],
+    };
+  }
+  const steps = [
+    {
+      bold: '1. Enter your name once: ',
+      detail: 'Tap any open helper pill to claim a run — or tap “Claim all [Day AM/PM]” to take your recurring days in 1 tap.',
+    },
+    {
+      bold: '2. Toggle AM / PM riders: ',
+      detail: 'Tap a kid’s name on any run to mark them as not riding for that specific morning or afternoon.',
+    },
+  ];
+  if (permission === 'propose_changes') {
+    steps.push({
+      bold: '3. Need a swap or time change? ',
+      detail: 'Use the note box at the bottom — it lands in the organizer’s Inbox to confirm.',
+    });
+  }
+  steps.push({
+    bold: permission === 'propose_changes' ? '4. Already use ChaosHQ? ' : '3. Already use ChaosHQ? ',
+    detail: 'Tap “Add to My Board” below so these runs appear right alongside your own private family calendar.',
+  });
+  return {
+    title: 'Quick Guide · How to coordinate on this link',
+    steps,
+  };
+}
 
 const GUIDE_STORAGE_KEY = 'chaoshq_guide_v2';
 

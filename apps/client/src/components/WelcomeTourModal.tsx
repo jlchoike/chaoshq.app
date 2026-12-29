@@ -2,10 +2,11 @@ import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../theme';
-import { WELCOME_STEPS } from '../services/guideEngine';
+import { getWelcomeSteps } from '../services/guideEngine';
 
 interface WelcomeTourModalProps {
   visible: boolean;
+  isSignedIn: boolean;
   stepIndex: number;
   onNext: () => void;
   onBack: () => void;
@@ -13,20 +14,23 @@ interface WelcomeTourModalProps {
 }
 
 /**
- * First-visit guided walkthrough introducing ChaosHQ's four core workflows
- * (Today & Who's On It?, Inbox, Fridge Sheet, and Heads-Up).
+ * Guided walkthrough tailored to the current interaction mode:
+ * - Preview (not signed in): walks through the sample family week & Magic Link demo
+ * - Signed in: focuses on setting up the user's real family calendar & Playbooks
  */
 export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
   visible,
+  isSignedIn,
   stepIndex,
   onNext,
   onBack,
   onSkip,
 }) => {
   if (!visible) return null;
-  const step = WELCOME_STEPS[stepIndex] || WELCOME_STEPS[0];
+  const steps = getWelcomeSteps(isSignedIn ? 'signed_in' : 'preview');
+  const step = steps[stepIndex] || steps[0];
   const isFirst = stepIndex === 0;
-  const isLast = stepIndex === WELCOME_STEPS.length - 1;
+  const isLast = stepIndex === steps.length - 1;
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onSkip}>
@@ -46,7 +50,7 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
           </View>
 
           <Text style={styles.stepCounter}>
-            Quick Guide · {stepIndex + 1} of {WELCOME_STEPS.length}
+            {isSignedIn ? 'Family Hub Guide' : 'Sample Week Walkthrough'} · {stepIndex + 1} of {steps.length}
           </Text>
           <Text style={styles.title}>{step.title}</Text>
           <Text style={styles.body}>{step.body}</Text>
@@ -57,7 +61,7 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
           </View>
 
           <View style={styles.dotsRow}>
-            {WELCOME_STEPS.map((s, idx) => (
+            {steps.map((s, idx) => (
               <View
                 key={s.id}
                 style={[styles.dot, idx === stepIndex && styles.dotActive]}

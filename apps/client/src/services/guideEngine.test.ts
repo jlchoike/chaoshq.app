@@ -5,6 +5,9 @@ import {
   dismissPlaybookGuide,
   dismissQuickStart,
   dismissScreenTip,
+  getScreenGuide,
+  getSharedLinkGuide,
+  getWelcomeSteps,
   previousWelcomeStep,
   replayAllGuides,
   SCREEN_GUIDES,
@@ -75,5 +78,24 @@ describe('guideEngine', () => {
       expect(SCREEN_GUIDES[tab]).toBeDefined();
       expect(SCREEN_GUIDES[tab].interactions.length).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it('tailors Welcome Tour, Screen Guides, and Magic Link walkthroughs to each interaction mode', () => {
+    const previewSteps = getWelcomeSteps('preview');
+    const signedInSteps = getWelcomeSteps('signed_in');
+    expect(previewSteps.length).toBe(signedInSteps.length);
+    expect(previewSteps[0].title.toLowerCase()).toContain('sample');
+    expect(signedInSteps[0].body.toLowerCase()).not.toContain('sample');
+    expect(signedInSteps[0].highlight.toLowerCase()).not.toContain('preview mode');
+
+    expect(getScreenGuide('day', 'preview').title.toLowerCase()).toContain('sample');
+    expect(getScreenGuide('day', 'signed_in').title).toBe('How Today works');
+
+    const demoShare = getSharedLinkGuide('propose_changes', true);
+    expect(demoShare.title.toLowerCase()).toContain('sample');
+    const viewOnlyShare = getSharedLinkGuide('view_only', false);
+    expect(viewOnlyShare.title.toLowerCase()).toContain('view-only');
+    const proposeShare = getSharedLinkGuide('propose_changes', false);
+    expect(proposeShare.steps.length).toBe(4);
   });
 });

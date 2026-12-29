@@ -455,16 +455,24 @@ function AuthenticatedApp() {
 
         <QuickStartOverlay
           visible={shouldShowQuickStart(guideState, activeTab)}
+          isSignedIn={Boolean(household.user)}
           installMode={installMode}
           onOpenPlaybooks={() => setPlaybookModalOpen(true)}
           onJumpToInbox={() => setActiveTab('triage')}
           onJumpToSharing={() => setActiveTab('reminders')}
           onOpenInstall={() => setInstallModalOpen(true)}
+          onSignIn={household.signIn}
+          onOpenDemoShare={() => {
+            if (Platform.OS === 'web' && typeof window !== 'undefined') {
+              window.location.href = '/share/demo';
+            }
+          }}
           onDismiss={() => setGuideState((cur) => dismissQuickStart(cur))}
         />
 
         <ScreenGuideOverlay
           tab={activeTab}
+          isSignedIn={Boolean(household.user)}
           visible={shouldShowScreenTip(guideState, activeTab)}
           onDismiss={() => setGuideState((cur) => dismissScreenTip(cur, activeTab))}
         />
@@ -551,6 +559,7 @@ function AuthenticatedApp() {
 
       <WelcomeTourModal
         visible={guideState.welcomeOpen}
+        isSignedIn={Boolean(household.user)}
         stepIndex={guideState.welcomeStep}
         onNext={handleTourNext}
         onBack={handleTourBack}

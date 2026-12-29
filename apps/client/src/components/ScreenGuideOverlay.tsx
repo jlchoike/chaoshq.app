@@ -2,27 +2,29 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../theme';
-import { SCREEN_GUIDES } from '../services/guideEngine';
+import { getScreenGuide } from '../services/guideEngine';
 import type { NavTab } from '../types';
 
 interface ScreenGuideOverlayProps {
   tab: NavTab;
+  isSignedIn: boolean;
   visible: boolean;
   onDismiss: () => void;
 }
 
 /**
- * Dismissible per-screen contextual coach-mark card explaining the key
- * interactions available on the active tab (Today, Week, Month, Inbox,
- * Fridge Sheet, or Heads-Up).
+ * Dismissible per-screen contextual coach-mark card tailored to whether the
+ * user is walking through sample data in Preview Mode or managing their real
+ * signed-in household schedule.
  */
 export const ScreenGuideOverlay: React.FC<ScreenGuideOverlayProps> = ({
   tab,
+  isSignedIn,
   visible,
   onDismiss,
 }) => {
   if (!visible) return null;
-  const guide = SCREEN_GUIDES[tab];
+  const guide = getScreenGuide(tab, isSignedIn ? 'signed_in' : 'preview');
   if (!guide) return null;
 
   return (

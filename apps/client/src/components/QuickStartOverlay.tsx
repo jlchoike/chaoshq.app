@@ -6,26 +6,32 @@ import type { InstallMode } from '../services/pwaInstall';
 
 interface QuickStartOverlayProps {
   visible: boolean;
+  isSignedIn: boolean;
   installMode: InstallMode;
   onOpenPlaybooks: () => void;
   onJumpToInbox: () => void;
   onJumpToSharing: () => void;
   onOpenInstall: () => void;
+  onSignIn: () => void;
+  onOpenDemoShare: () => void;
   onDismiss: () => void;
 }
 
 /**
- * Interactive "Get Organized in 60 Seconds" onboarding card that gives new
- * users 1-tap entry points into Playbooks, full-month photo scanning,
- * zero-login Magic Links, and Home Screen app install.
+ * Mode-aware Quick Start onboarding card:
+ * - Preview Mode: uses the sample week & /share/demo to walk new visitors through ChaosHQ
+ * - Signed-In Mode: 1-tap shortcuts to launch real Playbooks, scan photos, and configure alerts
  */
 export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
   visible,
+  isSignedIn,
   installMode,
   onOpenPlaybooks,
   onJumpToInbox,
   onJumpToSharing,
   onOpenInstall,
+  onSignIn,
+  onOpenDemoShare,
   onDismiss,
 }) => {
   if (!visible) return null;
@@ -39,40 +45,73 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
     detail: string;
     cta: string;
     onPress: () => void;
-  }[] = [
-    {
-      id: 'playbook',
-      icon: 'sparkles-outline',
-      accent: COLORS.triage,
-      bg: COLORS.triageBg,
-      title: 'Start a Carpool or Playbook',
-      detail: 'Auto-build runs, AM/PM riders & Who’s On It? spots — and invite neighbors by Email or SMS in 30 seconds.',
-      cta: 'Open Playbooks',
-      onPress: onOpenPlaybooks,
-    },
-    {
-      id: 'photo',
-      icon: 'camera-outline',
-      accent: COLORS.slate,
-      bg: COLORS.slateBg,
-      title: 'Scan a Whole Month from a Photo',
-      detail: 'Snap a wall calendar or school flyer — every date lands in Inbox to approve in 1 tap.',
-      cta: 'Open Photo Scan',
-      onPress: onJumpToInbox,
-    },
-    {
-      id: 'share',
-      icon: 'notifications-outline',
-      accent: COLORS.sage,
-      bg: COLORS.sageBg,
-      title: 'Push Alerts, Magic Links & Co-Organizers',
-      detail: 'Turn on live Web Push alerts, manage Email/SMS channels, or promote a carpool Co-Organizer.',
-      cta: 'Open Heads-Up',
-      onPress: onJumpToSharing,
-    },
-  ];
+  }[] = isSignedIn
+    ? [
+        {
+          id: 'playbook',
+          icon: 'sparkles-outline',
+          accent: COLORS.triage,
+          bg: COLORS.triageBg,
+          title: 'Start a Carpool or Playbook',
+          detail: 'Auto-build runs, AM/PM riders & Who’s On It? spots — and invite neighbors by Email or SMS in 30 seconds.',
+          cta: 'Open Playbooks',
+          onPress: onOpenPlaybooks,
+        },
+        {
+          id: 'photo',
+          icon: 'camera-outline',
+          accent: COLORS.slate,
+          bg: COLORS.slateBg,
+          title: 'Scan a Whole Month from a Photo',
+          detail: 'Snap a wall calendar or school flyer — every date lands in Inbox to approve in 1 tap.',
+          cta: 'Open Photo Scan',
+          onPress: onJumpToInbox,
+        },
+        {
+          id: 'share',
+          icon: 'notifications-outline',
+          accent: COLORS.sage,
+          bg: COLORS.sageBg,
+          title: 'Push Alerts, Magic Links & Co-Organizers',
+          detail: 'Turn on live Web Push alerts, manage Email/SMS channels, or promote a carpool Co-Organizer.',
+          cta: 'Open Heads-Up',
+          onPress: onJumpToSharing,
+        },
+      ]
+    : [
+        {
+          id: 'demo-share',
+          icon: 'link-outline',
+          accent: COLORS.sage,
+          bg: COLORS.sageBg,
+          title: 'Try a Sample Magic Link',
+          detail: 'See what a neighbor or grandparent sees — claim a sample carpool run or toggle riders with zero login.',
+          cta: 'Open /share/demo',
+          onPress: onOpenDemoShare,
+        },
+        {
+          id: 'sample-inbox',
+          icon: 'mail-unread-outline',
+          accent: COLORS.slate,
+          bg: COLORS.slateBg,
+          title: 'Walk Through Sample Inbox',
+          detail: 'See how coach texts, flyers, and calendar photos wait for your yes/no before changing your calendar.',
+          cta: 'View Sample Inbox',
+          onPress: onJumpToInbox,
+        },
+        {
+          id: 'signin',
+          icon: 'log-in-outline',
+          accent: COLORS.triage,
+          bg: COLORS.triageBg,
+          title: 'Start Your Real Family Calendar',
+          detail: 'Sign in with Google to clear sample data and launch your own Playbooks, Google Calendar sync, and alerts.',
+          cta: 'Sign in with Google',
+          onPress: onSignIn,
+        },
+      ];
 
-  if (installMode !== 'installed') {
+  if (isSignedIn && installMode !== 'installed') {
     tiles.push({
       id: 'install',
       icon: 'phone-portrait-outline',
@@ -93,9 +132,15 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
             <Ionicons name="rocket-outline" size={15} color={COLORS.triage} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.kicker}>Quick Start · Get organized in 60 seconds</Text>
+            <Text style={styles.kicker}>
+              {isSignedIn
+                ? 'Quick Start · Set up your family hub in 60 seconds'
+                : 'Interactive Preview · Walk through ChaosHQ with sample data'}
+            </Text>
             <Text style={styles.subtitle}>
-              Pick one shortcut below — you’ll see how fast ChaosHQ tames a busy family week.
+              {isSignedIn
+                ? 'Pick one shortcut below — you’ll see how fast ChaosHQ tames a busy family week.'
+                : 'Explore the sample week below, try a Magic Link, or sign in with Google to start your real calendar.'}
             </Text>
           </View>
         </View>
