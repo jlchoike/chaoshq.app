@@ -242,6 +242,9 @@ function AuthenticatedApp() {
     const styleEl = document.createElement('style');
     styleEl.id = 'chaoshq-print-css';
     styleEl.textContent = `
+      #mobile-nav {
+        padding-bottom: max(10px, env(safe-area-inset-bottom)) !important;
+      }
       @media print {
         body { background: #ffffff !important; }
         #top-header, #mobile-nav, #preview-banner, #preview-overlay, #install-banner, #offline-banner, #quick-scan-fab, #quick-start-overlay, #quick-start-modal, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #paper-no-print-toolbar, #paper-no-print-frame-header, #screen-guide-overlay, #toast-bar {
@@ -699,7 +702,11 @@ function AuthenticatedApp() {
               const active =
                 activeTab === item.id || (activeTab === 'month' && item.id === 'week');
               return (
-                <Pressable key={item.id} style={styles.mobileNavBtn} onPress={() => setActiveTab(item.id)}>
+                <Pressable
+                  key={item.id}
+                  style={[styles.mobileNavBtn, item.id === 'reminders' && { flex: 1.25 }]}
+                  onPress={() => setActiveTab(item.id)}
+                >
                   <View style={{ position: 'relative' }}>
                     <Ionicons
                       name={item.icon}
@@ -806,9 +813,9 @@ const styles = StyleSheet.create({
   discoverPillText: { fontSize: 11.5, fontWeight: '700', color: COLORS.primary },
   alertBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.triageBg, borderWidth: 1, borderColor: COLORS.triageBorder, borderRadius: 16, padding: 14 },
   alertText: { flex: 1, minWidth: 220, fontSize: 13, color: '#7C2D12' },
-  mobileNav: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.97)', borderTopWidth: 1, borderTopColor: COLORS.borderSubtle, paddingVertical: 6 },
-  mobileNavBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 4 },
-  mobileNavLabel: { fontSize: 11, color: COLORS.inkMuted, fontWeight: '600' },
+  mobileNav: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.97)', borderTopWidth: 1, borderTopColor: COLORS.borderSubtle, paddingTop: 6, paddingBottom: 10, paddingHorizontal: 8 },
+  mobileNavBtn: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 2 },
+  mobileNavLabel: { fontSize: 10.5, letterSpacing: -0.15, color: COLORS.inkMuted, fontWeight: '600', textAlign: 'center' },
   mobileNavLabelActive: { color: COLORS.primary, fontWeight: '700' },
   mobileBadge: { position: 'absolute', top: -4, right: -10, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 999, backgroundColor: COLORS.triage, alignItems: 'center', justifyContent: 'center' },
   mobileBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
