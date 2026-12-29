@@ -705,6 +705,30 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
             </ScrollView>
           ) : !selected && modalTab === 'manage' ? (
             <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={styles.grid}>
+              {showGuide && (
+                <View style={styles.guideBox}>
+                  <View style={styles.guideHeader}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                      <Ionicons name="compass-outline" size={15} color={COLORS.slate} />
+                      <Text style={styles.guideTitle}>Managing Playbooks & Invites</Text>
+                    </View>
+                    <Pressable style={styles.guideDismiss} onPress={onDismissGuide}>
+                      <Text style={styles.guideDismissText}>Got it</Text>
+                    </Pressable>
+                  </View>
+                  <View style={styles.guideStepsRow}>
+                    <Text style={styles.guideStepText}>
+                      <Text style={{ fontWeight: '700' }}>1. Invite anytime:</Text> Tap any Playbook below to invite more neighbors by Email or SMS.
+                    </Text>
+                    <Text style={styles.guideStepText}>
+                      <Text style={{ fontWeight: '700' }}>2. Extend in 1 tap:</Text> Organizers & Co-Organizers can add +2 fresh weeks without re-entering riders.
+                    </Text>
+                    <Text style={styles.guideStepText}>
+                      <Text style={{ fontWeight: '700' }}>3. Promote Co-Organizers:</Text> Visit Heads-Up → Shared Carpools to share admin duties with a neighbor.
+                    </Text>
+                  </View>
+                </View>
+              )}
               {!user ? (
                 <Text style={styles.subtitle}>Sign in with Google to view and invite people to your active Playbooks.</Text>
               ) : loadingActive ? (

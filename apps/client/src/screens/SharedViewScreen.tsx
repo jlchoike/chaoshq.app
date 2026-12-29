@@ -89,7 +89,26 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
   const [submittingProposal, setSubmittingProposal] = useState(false);
   const [following, setFollowing] = useState(false);
   const [followed, setFollowed] = useState(false);
+  const [showSharedGuide, setShowSharedGuide] = useState(() => {
+    if (typeof window === 'undefined' || !window.localStorage) return true;
+    try {
+      return window.localStorage.getItem('chaoshq_shared_guide_v1') !== 'dismissed';
+    } catch {
+      return true;
+    }
+  });
   const [banner, setBanner] = useState<string | null>(null);
+
+  const dismissSharedGuide = () => {
+    setShowSharedGuide(false);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem('chaoshq_shared_guide_v1', 'dismissed');
+      } catch {
+        // ignore storage errors
+      }
+    }
+  };
 
   const handleAddToMyBoard = async () => {
     if (following || followed) return;
@@ -320,14 +339,33 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
     <SafeAreaView style={styles.shell}>
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.headerCard}>
-          <View style={styles.brandRow}>
-            <View style={styles.brandMark}>
-              <Text style={styles.brandMarkText}>C</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+            <View style={styles.brandRow}>
+              <View style={styles.brandMark}>
+                <Text style={styles.brandMarkText}>C</Text>
+              </View>
+              <View>
+                <Text style={styles.brandTitle}>ChaosHQ · Shared Schedule</Text>
+                <Text style={styles.brandSub}>{data?.label || 'Family & Caregiver View'}</Text>
+              </View>
             </View>
-            <View>
-              <Text style={styles.brandTitle}>ChaosHQ · Shared Schedule</Text>
-              <Text style={styles.brandSub}>{data?.label || 'Family & Caregiver View'}</Text>
-            </View>
+            <Pressable
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                paddingHorizontal: 9,
+                paddingVertical: 5,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: COLORS.borderStrong,
+                backgroundColor: COLORS.surface,
+              }}
+              onPress={() => setShowSharedGuide((v) => !v)}
+            >
+              <Ionicons name="help-circle-outline" size={14} color={COLORS.inkSecondary} />
+              <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary }}>Guide</Text>
+            </Pressable>
           </View>
           <View style={styles.permPill}>
             <Ionicons name="shield-checkmark-outline" size={14} color={COLORS.sage} />
@@ -340,6 +378,39 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
             </Text>
           </View>
         </View>
+
+        {showSharedGuide && (
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: COLORS.slateBg, borderColor: COLORS.slateBorder, gap: 6 },
+            ]}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="compass-outline" size={16} color={COLORS.slate} />
+                <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary }}>
+                  Quick Guide · How to use this shared schedule
+                </Text>
+              </View>
+              <Pressable onPress={dismissSharedGuide}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.slate }}>Got it</Text>
+              </Pressable>
+            </View>
+            <Text style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 18 }}>
+              <Text style={{ fontWeight: '700', color: COLORS.inkPrimary }}>1. Enter your name once: </Text>
+              Tap any open helper pill to claim a run — or tap “Claim all [Day AM/PM]” to take your recurring days in 1 tap.
+            </Text>
+            <Text style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 18 }}>
+              <Text style={{ fontWeight: '700', color: COLORS.inkPrimary }}>2. Toggle AM / PM riders: </Text>
+              Tap a kid’s name on any run to mark them as not riding for that specific morning or afternoon.
+            </Text>
+            <Text style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 18 }}>
+              <Text style={{ fontWeight: '700', color: COLORS.inkPrimary }}>3. Already use ChaosHQ? </Text>
+              Tap “Add to My Board” below so these runs appear alongside your own private family calendar.
+            </Text>
+          </View>
+        )}
 
         {data && (
           <View style={[styles.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>

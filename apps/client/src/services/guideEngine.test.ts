@@ -20,7 +20,7 @@ describe('guideEngine', () => {
     const state = createInitialGuideState();
     expect(state.welcomeOpen).toBe(true);
     expect(state.welcomeStep).toBe(0);
-    expect(WELCOME_STEPS.length).toBe(5);
+    expect(WELCOME_STEPS.length).toBe(6);
     expect(shouldShowScreenTip(state, 'day')).toBe(false);
     expect(shouldShowQuickStart(state, 'day')).toBe(false);
     expect(shouldShowPlaybookGuide(state)).toBe(true);

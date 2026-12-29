@@ -43,10 +43,18 @@ export const WELCOME_STEPS: WelcomeStep[] = [
   {
     id: 'playbooks',
     title: 'Start in 30 Seconds with Playbooks',
-    body: 'Don’t build schedules from scratch. Pick a Family Playbook — like School Carpool, Sports Season, Sitter Night, or Meal Train — to auto-create runs and Who’s On It? spots in one tap.',
-    highlight: 'Each Playbook creates a private-safe Magic Link so neighbors or grandparents see ONLY that routine — zero login needed.',
+    body: 'Pick a Family Playbook — like School Carpool, Sports Season, Sitter Night, or Meal Train — to auto-build runs, AM/PM riders, and Who’s On It? spots in one tap.',
+    highlight: 'Invite neighbors by Email or SMS right during setup — or open "My Playbooks" anytime to invite more people and extend runs by +2 weeks.',
     targetTab: 'day',
     icon: 'sparkles-outline',
+  },
+  {
+    id: 'carpools-coorganizers',
+    title: 'Multi-Family Carpools & Co-Organizers',
+    body: 'Neighbors can open your link with zero login to claim single or recurring runs and toggle AM/PM riders. Neighbors who also use ChaosHQ can tap "Add to My Board" to see carpool runs alongside their own plans.',
+    highlight: 'Promote any neighbor to Co-Organizer in Heads-Up so they can extend the carpool too — every family’s private calendar stays completely separate.',
+    targetTab: 'reminders',
+    icon: 'car-outline',
   },
   {
     id: 'photo-inbox',
@@ -58,17 +66,17 @@ export const WELCOME_STEPS: WelcomeStep[] = [
   },
   {
     id: 'today',
-    title: 'Today & Who’s On It?',
-    body: 'See today’s schedule alongside your Don’t Forget list. Tap any helper pill to claim pickup, driving, or snacks so everyone knows who’s covered.',
+    title: 'Today, Riders & Who’s On It?',
+    body: 'See today’s schedule (including shared carpools you follow) alongside your Don’t Forget list. Tap any helper pill to claim pickup, driving, or snacks, or tap a kid’s name to toggle AM/PM riders.',
     highlight: 'Tap "Text Today’s Plan" to share a clean, private-safe summary straight to your phone’s Messages or WhatsApp.',
     targetTab: 'day',
     icon: 'today-outline',
   },
   {
-    id: 'fridge-headsup',
-    title: 'Fridge Sheet, Alerts & Home Screen App',
-    body: 'Print a crisp weekly sheet for the fridge, turn on gentle Heads-Up phone alerts outside Do Not Disturb, and install ChaosHQ to your home screen for offline access.',
-    highlight: 'You can replay this guide or bring back Quick Start tips anytime using the ? Guide button in the top bar.',
+    id: 'channels-headsup',
+    title: 'Push Alerts, Email, SMS & Fridge Sheet',
+    body: 'Turn on live Web Push phone alerts (silent during Do Not Disturb) so you hear immediately when a neighbor claims a spot or Inbox updates arrive. Print a crisp weekly Fridge Sheet anytime.',
+    highlight: 'Check live Push, Email, and SMS channel status in Heads-Up — and replay this guide anytime with the ? Guide button.',
     targetTab: 'reminders',
     icon: 'notifications-outline',
   },
@@ -78,17 +86,22 @@ export const SCREEN_GUIDES: Record<NavTab, ScreenGuide> = {
   day: {
     tab: 'day',
     title: 'How Today works',
-    summary: 'Your daily command view for plans, helpers, Playbooks, and prep reminders.',
+    summary: 'Your daily command view for family plans, shared carpools, helpers, and prep reminders.',
     interactions: [
       {
         icon: 'sparkles-outline',
-        label: 'Playbooks (30-sec setup)',
-        detail: 'Tap "Playbooks" above to launch a School Carpool, Sports Season, Sitter Night, or Meal Train with a scoped link.',
+        label: 'Playbooks (Create, Edit & Invite)',
+        detail: 'Tap "Playbooks" above to start a Carpool/Sports/Sitter routine — or open "My Playbooks" to invite neighbors by Email/SMS and extend +2 weeks.',
       },
       {
         icon: 'hand-left-outline',
-        label: 'Tap any helper pill',
-        detail: 'Claim or unclaim pickup, driving, or snacks in one tap, or tap "+ Pitch In" to add a spot.',
+        label: 'Tap helpers & AM/PM riders',
+        detail: 'Claim or unclaim pickup, driving, or snacks in one tap, or tap any kid’s name on a carpool run to mark them not riding.',
+      },
+      {
+        icon: 'car-outline',
+        label: 'Followed Shared Carpools',
+        detail: 'Plans with a green "Shared" badge come from a group you added to your board — claim spots or toggle riders right from Today.',
       },
       {
         icon: 'camera-outline',
@@ -172,18 +185,23 @@ export const SCREEN_GUIDES: Record<NavTab, ScreenGuide> = {
   },
   reminders: {
     tab: 'reminders',
-    title: 'How Heads-Up & Sharing work',
-    summary: 'Phone alerts, zero-login Magic Links, household invites, and Email-to-Inbox.',
+    title: 'How Heads-Up, Alerts & Sharing work',
+    summary: 'Live Web Push, Email & SMS channels, Shared Carpool Co-Organizers, Magic Links, and Email-to-Inbox.',
     interactions: [
       {
         icon: 'notifications-outline',
-        label: 'Phone Alerts & Do Not Disturb',
-        detail: 'Turn on Web Push alerts and set your quiet hours so you only hear from us when something needs attention.',
+        label: 'Push, Email & SMS Channels',
+        detail: 'Turn on live Web Push alerts (respects Do Not Disturb), tap "Send Test Alert", and see live Push/Email/SMS status pills.',
+      },
+      {
+        icon: 'car-outline',
+        label: 'Shared Carpools & Co-Organizers',
+        detail: 'Promote a neighbor to Co-Organizer so they can extend carpool runs by +2 weeks without accessing your private family calendar.',
       },
       {
         icon: 'link-outline',
-        label: 'Magic Links & Family Invites',
-        detail: 'Create zero-login caregiver links, invite up to 6 household members, or copy your private Email-to-Inbox address.',
+        label: 'Magic Links, Family Invites & Email-to-Inbox',
+        detail: 'Create zero-login caregiver links, invite up to 6 household members, or forward school newsletters to your private Inbox email.',
       },
     ],
   },
