@@ -16,8 +16,8 @@ func TestParsePhotoWithGeminiExtractsEntireMonth(t *testing.T) {
 		if r.Method != http.MethodPost {
 			t.Fatalf("expected POST, got %s", r.Method)
 		}
-		if r.URL.Query().Get("key") != "test-api-key" {
-			t.Fatalf("expected api key query param")
+		if r.Header.Get("x-goog-api-key") != "test-api-key" {
+			t.Fatalf("expected x-goog-api-key header")
 		}
 		payload := map[string]any{
 			"candidates": []map[string]any{
@@ -166,13 +166,10 @@ func TestParsePhotoWithGeminiFallsBackOnUpstreamError(t *testing.T) {
 }
 
 func TestResolveGeminiEndpoint(t *testing.T) {
-	if got := ResolveGeminiEndpoint("AQ.Ab8test", ""); got != DefaultVertexExpressEndpoint {
-		t.Fatalf("AQ. key endpoint = %q, want %q", got, DefaultVertexExpressEndpoint)
+	if got := ResolveGeminiEndpoint(""); got != DefaultGeminiEndpoint {
+		t.Fatalf("default endpoint = %q, want %q", got, DefaultGeminiEndpoint)
 	}
-	if got := ResolveGeminiEndpoint("AIzaSyTest", ""); got != DefaultGeminiEndpoint {
-		t.Fatalf("AIza key endpoint = %q, want %q", got, DefaultGeminiEndpoint)
-	}
-	if got := ResolveGeminiEndpoint("AQ.Ab8test", "https://custom.example/"); got != "https://custom.example" {
+	if got := ResolveGeminiEndpoint("https://custom.example/"); got != "https://custom.example" {
 		t.Fatalf("override endpoint = %q", got)
 	}
 }

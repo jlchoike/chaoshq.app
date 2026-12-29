@@ -15,20 +15,17 @@ import (
 )
 
 const (
-	DefaultGeminiModel           = "gemini-2.5-flash"
-	DefaultGeminiEndpoint        = "https://generativelanguage.googleapis.com/v1beta/models"
-	DefaultVertexExpressEndpoint = "https://aiplatform.googleapis.com/v1/publishers/google/models"
-	MaxPhotoEvents               = 60
+	DefaultGeminiModel    = "gemini-2.5-flash"
+	DefaultGeminiEndpoint = "https://generativelanguage.googleapis.com/v1beta/models"
+	MaxPhotoEvents        = 60
 )
 
-// ResolveGeminiEndpoint selects the Vertex AI Express endpoint for AQ.* keys
-// and the Google AI Studio endpoint for standard AIza* keys unless overridden.
-func ResolveGeminiEndpoint(apiKey, override string) string {
+// ResolveGeminiEndpoint returns the configured Gemini base URL or defaults to
+// the native Gemini Developer API (generativelanguage.googleapis.com), which
+// accepts both AI Studio AQ.* auth keys and legacy AIza* keys via x-goog-api-key.
+func ResolveGeminiEndpoint(override string) string {
 	if trimmed := strings.TrimRight(strings.TrimSpace(override), "/"); trimmed != "" {
 		return trimmed
-	}
-	if strings.HasPrefix(strings.TrimSpace(apiKey), "AQ.") {
-		return DefaultVertexExpressEndpoint
 	}
 	return DefaultGeminiEndpoint
 }
@@ -109,7 +106,7 @@ func ParsePhotoWithGemini(
 	if model == "" {
 		model = DefaultGeminiModel
 	}
-	endpoint := ResolveGeminiEndpoint(cfg.APIKey, cfg.Endpoint)
+	endpoint := ResolveGeminiEndpoint(cfg.Endpoint)
 	client := cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{Timeout: 45 * time.Second}
@@ -142,12 +139,13 @@ func ParsePhotoWithGemini(
 		return fallbackPhotoResult(req, fallbackDate, now, "Could not prepare photo request — added a placeholder card instead.")
 	}
 
-	url := fmt.Sprintf("%s/%s:generateContent?key=%s", endpoint, model, cfg.APIKey)
+	url := fmt.Sprintf("%s/%s:generateContent", endpoint, model)
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return fallbackPhotoResult(req, fallbackDate, now, "Could not create photo request — added a placeholder card instead.")
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("x-goog-api-key", strings.TrimSpace(cfg.APIKey))
 
 	resp, err := client.Do(httpReq)
 	if err != nil {
