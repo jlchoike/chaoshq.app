@@ -153,8 +153,8 @@ const styles = StyleSheet.create({
   },
   appIconFrame: {
     backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: COLORS.brandNavy,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
