@@ -406,26 +406,14 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
 
               <View style={[styles.guideBox, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
                 <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary }}>
-                  Send with your phone's default app
+                  Share with your phone's default app
                 </Text>
                 <Text style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 17 }}>
-                  No need to type emails or phone numbers — tap below to open Messages or Email and pick contacts directly.
+                  Tap below to open Email or Messages and pick contacts directly, or copy the link.
                 </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                <View style={styles.shareActionRow}>
                   <Pressable
-                    style={styles.primaryBtn}
-                    onPress={() =>
-                      openSmsComposer(
-                        [],
-                        buildQuickSmsText(title || selected?.defaultTitle || 'Playbook', createdShareUrl, note)
-                      )
-                    }
-                  >
-                    <Ionicons name="chatbubble-outline" size={15} color="#FFFFFF" />
-                    <Text style={styles.primaryBtnText}>Open Messages</Text>
-                  </Pressable>
-                  <Pressable
-                    style={styles.sageBtn}
+                    style={[styles.primaryBtn, styles.shareActionBtn]}
                     onPress={() => {
                       const label = title || selected?.defaultTitle || 'Playbook';
                       openMailComposer(
@@ -434,21 +422,34 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                       );
                     }}
                   >
-                    <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
-                    <Text style={styles.primaryBtnText}>Open Email</Text>
+                    <Ionicons name="mail-outline" size={14} color="#FFFFFF" />
+                    <Text style={styles.shareActionBtnText} numberOfLines={1}>Email</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.sageBtn, styles.shareActionBtn]}
+                    onPress={() =>
+                      openSmsComposer(
+                        [],
+                        buildQuickSmsText(title || selected?.defaultTitle || 'Playbook', createdShareUrl, note)
+                      )
+                    }
+                  >
+                    <Ionicons name="chatbubble-outline" size={14} color="#FFFFFF" />
+                    <Text style={styles.shareActionBtnText} numberOfLines={1}>Text</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.secondaryBtn, styles.shareActionBtn]}
+                    onPress={handleShareCreatedLink}
+                  >
+                    <Ionicons name="copy-outline" size={14} color={COLORS.inkPrimary} />
+                    <Text style={styles.shareActionSecondaryText} numberOfLines={1}>Copy Link</Text>
                   </Pressable>
                 </View>
               </View>
 
-              <View style={[styles.footerRow, { flexWrap: 'wrap' }]}>
-                <Pressable style={styles.secondaryBtn} onPress={resetAndClose}>
-                  <Text style={styles.secondaryBtnText}>Done</Text>
-                </Pressable>
-                <Pressable style={styles.secondaryBtn} onPress={handleShareCreatedLink}>
-                  <Ionicons name="share-outline" size={15} color={COLORS.inkPrimary} />
-                  <Text style={styles.secondaryBtnText}>Copy / Share Link</Text>
-                </Pressable>
-              </View>
+              <Pressable style={[styles.secondaryBtn, { width: '100%' }]} onPress={resetAndClose}>
+                <Text style={styles.secondaryBtnText}>Done</Text>
+              </Pressable>
             </ScrollView>
           ) : editingPlaybook ? (
             <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={{ gap: 12 }}>
@@ -471,14 +472,27 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
 
               <View style={[styles.guideBox, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
                 <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary }}>
-                  Invite from your default app
+                  Share from your default app
                 </Text>
                 <Text style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 17 }}>
-                  Opens your default Messages or Email app with the link pre-filled so you can pick contacts from your phone.
+                  Opens your default Email or Messages app with the link pre-filled so you can pick contacts from your phone.
                 </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                <View style={styles.shareActionRow}>
                   <Pressable
-                    style={styles.primaryBtn}
+                    style={[styles.primaryBtn, styles.shareActionBtn]}
+                    onPress={() => {
+                      const shareUrl = `${getOrigin()}/share/${editingPlaybook.token}`;
+                      openMailComposer(
+                        buildInviteEmailSubject(editingPlaybook.label),
+                        buildInviteEmailBody(editingPlaybook.label, shareUrl, editNoteText)
+                      );
+                    }}
+                  >
+                    <Ionicons name="mail-outline" size={14} color="#FFFFFF" />
+                    <Text style={styles.shareActionBtnText} numberOfLines={1}>Email</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.sageBtn, styles.shareActionBtn]}
                     onPress={() =>
                       openSmsComposer(
                         [],
@@ -490,53 +504,42 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                       )
                     }
                   >
-                    <Ionicons name="chatbubble-outline" size={15} color="#FFFFFF" />
-                    <Text style={styles.primaryBtnText}>Open Messages</Text>
+                    <Ionicons name="chatbubble-outline" size={14} color="#FFFFFF" />
+                    <Text style={styles.shareActionBtnText} numberOfLines={1}>Text</Text>
                   </Pressable>
                   <Pressable
-                    style={styles.sageBtn}
-                    onPress={() => {
-                      const shareUrl = `${getOrigin()}/share/${editingPlaybook.token}`;
-                      openMailComposer(
-                        buildInviteEmailSubject(editingPlaybook.label),
-                        buildInviteEmailBody(editingPlaybook.label, shareUrl, editNoteText)
-                      );
+                    style={[styles.secondaryBtn, styles.shareActionBtn]}
+                    onPress={async () => {
+                      const url = `${getOrigin()}/share/${editingPlaybook.token}`;
+                      await shareOrCopyText({
+                        title: `ChaosHQ — ${editingPlaybook.label}`,
+                        text: `Join our ${editingPlaybook.label} schedule (no login needed): ${url}`,
+                      });
+                      onToast('Copied Playbook link!');
                     }}
                   >
-                    <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
-                    <Text style={styles.primaryBtnText}>Open Email</Text>
+                    <Ionicons name="copy-outline" size={14} color={COLORS.inkPrimary} />
+                    <Text style={styles.shareActionSecondaryText} numberOfLines={1}>Copy Link</Text>
                   </Pressable>
                 </View>
               </View>
 
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {editingPlaybook.isAdmin && (
-                  <Pressable
-                    style={[styles.secondaryBtn, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}
-                    onPress={() => handleExtendActive(editingPlaybook)}
-                    disabled={extendingToken === editingPlaybook.token}
-                  >
-                    <Ionicons name="calendar-outline" size={14} color={COLORS.sage} />
-                    <Text style={[styles.secondaryBtnText, { color: COLORS.sage }]}>
-                      {extendingToken === editingPlaybook.token ? 'Extending...' : '+ Extend 2 Weeks'}
-                    </Text>
-                  </Pressable>
-                )}
+              {editingPlaybook.isAdmin && (
                 <Pressable
-                  style={styles.secondaryBtn}
-                  onPress={async () => {
-                    const url = `${getOrigin()}/share/${editingPlaybook.token}`;
-                    await shareOrCopyText({
-                      title: `ChaosHQ — ${editingPlaybook.label}`,
-                      text: `Join our ${editingPlaybook.label} schedule (no login needed): ${url}`,
-                    });
-                    onToast('Copied Playbook link!');
-                  }}
+                  style={[styles.secondaryBtn, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder, width: '100%' }]}
+                  onPress={() => handleExtendActive(editingPlaybook)}
+                  disabled={extendingToken === editingPlaybook.token}
                 >
-                  <Ionicons name="copy-outline" size={14} color={COLORS.inkPrimary} />
-                  <Text style={styles.secondaryBtnText}>Copy Link</Text>
+                  <Ionicons name="calendar-outline" size={14} color={COLORS.sage} />
+                  <Text style={[styles.secondaryBtnText, { color: COLORS.sage }]}>
+                    {extendingToken === editingPlaybook.token ? 'Extending...' : '+ Extend 2 Weeks'}
+                  </Text>
                 </Pressable>
-              </View>
+              )}
+
+              <Pressable style={[styles.secondaryBtn, { width: '100%' }]} onPress={resetAndClose}>
+                <Text style={styles.secondaryBtnText}>Done</Text>
+              </Pressable>
 
               {editingPlaybook.invitedEmails.length > 0 && (
                 <View style={{ gap: 5 }}>
@@ -1187,5 +1190,28 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: COLORS.primary,
+  },
+  shareActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  shareActionBtn: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    gap: 5,
+  },
+  shareActionBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  shareActionSecondaryText: {
+    color: COLORS.inkPrimary,
+    fontSize: 12,
+    fontWeight: '600',
   },
 });
