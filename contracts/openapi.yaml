@@ -1,0 +1,165 @@
+openapi: 3.0.3
+info:
+  title: ChaosHQ API
+  version: 1.0.0
+  description: >
+    Household Triage Firewall, Day/Week/Month Board, Paper Bridge, and Zero-Noise
+    Reminder Engine sitting on top of Google Calendar and Google Tasks.
+servers:
+  - url: https://chaoshq-hub.cloud.run
+    description: Production Cloud Run
+paths:
+  /v1/health:
+    get:
+      summary: Service health check
+      responses:
+        '200':
+          description: Healthy
+  /v1/board:
+    get:
+      summary: Fetch household events, linked tasks, logistics chips, and pending triage count
+      security:
+        - HouseholdAuth: []
+      parameters:
+        - name: view
+          in: query
+          schema:
+            type: string
+            enum: [day, week, month]
+            default: day
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Board snapshot
+  /v1/triage:
+    get:
+      summary: List triage diff items filtered by status
+      security:
+        - HouseholdAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, merged, dismissed, all]
+            default: pending
+      responses:
+        '200':
+          description: Triage diff list
+  /v1/triage/{id}/resolve:
+    post:
+      summary: Resolve a pending triage diff (approve, merge, or dismiss)
+      security:
+        - HouseholdAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolution]
+              properties:
+                resolution:
+                  type: string
+                  enum: [approved, merged, dismissed]
+                targetEventId:
+                  type: string
+      responses:
+        '200':
+          description: Diff resolved
+  /v1/intake:
+    post:
+      summary: Submit sms_paste, photo_upload, paper_snapshot, or ics_poll into Triage Firewall
+      security:
+        - HouseholdAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channel:
+                  type: string
+                  enum: [sms_paste, photo_upload, paper_snapshot, ics_poll]
+                rawInput:
+                  type: string
+                imageName:
+                  type: string
+      responses:
+        '200':
+          description: Candidate queued as pending in triage_diffs (with manual fallback on low confidence)
+  /v1/intake/parse:
+    post:
+      summary: Parse raw intake text into a structured candidate without persisting
+      responses:
+        '200':
+          description: Parsed candidate
+  /v1/reminders/preferences:
+    get:
+      summary: Read household timezone, quiet hours, and trigger preferences
+      security:
+        - HouseholdAuth: []
+      responses:
+        '200':
+          description: Reminder preferences
+    put:
+      summary: Update household timezone, quiet hours, and trigger preferences
+      security:
+        - HouseholdAuth: []
+      responses:
+        '200':
+          description: Updated reminder preferences
+  /v1/reminders/pending:
+    get:
+      summary: Fetch active zero-noise nudges with target_mode and target_date deep links
+      security:
+        - HouseholdAuth: []
+      responses:
+        '200':
+          description: Pending nudges
+  /v1/webhooks/google-calendar:
+    post:
+      summary: Fast-ack 200 OK Google Calendar events.watch webhook receiver
+      responses:
+        '200':
+          description: Acknowledged
+  /internal/tick:
+    post:
+      summary: Cloud Scheduler 15-minute zero-noise reminder engine tick
+      responses:
+        '200':
+          description: Tick evaluation summary
+components:
+  securitySchemes:
+    HouseholdAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    SharedEventProjection:
+      description: Phase 2 zero-login projection strictly stripping Google IDs, private_busy blocks, and internal tasks
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        date:
+          type: string
+        startTime:
+          type: string
+        endTime:
+          type: string
+        location:
+          type: string

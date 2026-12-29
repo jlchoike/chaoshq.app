@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -9,9 +10,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../theme';
-import type { HouseholdEvent, TriageDiff, TriageSourceType } from '../types';
+import type { HouseholdEvent, TriageDiff, TriageSourceType, TriageStatus } from '../types';
 import { formatReadableDate, formatTime12h } from '../utils/schedule';
-
 import { GoogleAuthorizeButton } from '../components/GoogleAuthorizeButton';
 
 interface TriageScreenProps {
@@ -32,10 +32,12 @@ interface TriageScreenProps {
 
 const SOURCES: { id: TriageSourceType; label: string }[] = [
   { id: 'sms', label: 'SMS / Text' },
-  { id: 'flyer', label: 'Flyer / Email' },
+  { id: 'flyer', label: 'Photo / Flyer' },
   { id: 'ics', label: '.ics Feed' },
-  { id: 'paper_snapshot', label: 'Paper Note' },
+  { id: 'paper_snapshot', label: 'Paper Snapshot' },
 ];
+
+const STATUS_TABS: TriageStatus[] = ['pending', 'approved', 'merged', 'dismissed'];
 
 export const TriageScreen: React.FC<TriageScreenProps> = ({
   diffs,
@@ -53,21 +55,45 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
 
   const [sourceType, setSourceType] = useState<TriageSourceType>('sms');
   const [rawInput, setRawInput] = useState('');
+  const [attachedFileName, setAttachedFileName] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<TriageStatus>('pending');
   const [mergeTargets, setMergeTargets] = useState<Record<string, string>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftEdits, setDraftEdits] = useState<Record<string, Partial<TriageDiff>>>({});
 
-  const pendingDiffs = diffs.filter((d) => d.status === 'pending');
-  const resolvedDiffs = diffs.filter((d) => d.status !== 'pending').slice(0, 6);
+  const filteredDiffs = diffs.filter((d) => d.status === statusFilter);
+  const countsByStatus: Record<TriageStatus, number> = {
+    pending: diffs.filter((d) => d.status === 'pending').length,
+    approved: diffs.filter((d) => d.status === 'approved').length,
+    merged: diffs.filter((d) => d.status === 'merged').length,
+    dismissed: diffs.filter((d) => d.status === 'dismissed').length,
+  };
 
   const handleIngest = async () => {
-    if (!rawInput.trim() || submitting) return;
+    const combined = rawInput.trim() || (attachedFileName ? `Photo upload (${attachedFileName}) — manual review` : '');
+    if (!combined || submitting) return;
     setSubmitting(true);
     try {
-      await onIngestRaw(rawInput.trim(), sourceType);
+      await onIngestRaw(combined, sourceType);
       setRawInput('');
+      setAttachedFileName('');
+      setStatusFilter('pending');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const getEffectiveDiff = (diff: TriageDiff): TriageDiff => ({
+    ...diff,
+    ...(draftEdits[diff.id] || {}),
+  });
+
+  const updateEditField = (diffId: string, field: keyof TriageDiff, value: string) => {
+    setDraftEdits((prev) => ({
+      ...prev,
+      [diffId]: { ...(prev[diffId] || {}), [field]: value },
+    }));
   };
 
   return (
@@ -75,7 +101,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
       <View>
         <Text style={styles.pageTitle}>Triage Firewall</Text>
         <Text style={styles.pageSubtitle}>
-          Every SMS paste, flyer, .ics update, or Google Calendar pull lands here first — nothing touches your schedule without approval.
+          Every SMS paste, flyer photo, .ics update, or Google Calendar pull lands here first — nothing touches your schedule without approval.
         </Text>
       </View>
 
@@ -109,11 +135,12 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
       </View>
 
       <View style={[styles.grid, isWide && styles.gridWide]}>
+        {/* Intake Composer */}
         <View style={[styles.card, isWide && { flex: 1 }]}>
           <View style={styles.cardHeaderRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Ionicons name="sparkles-outline" size={17} color={COLORS.triage} />
-              <Text style={styles.cardTitle}>Intake to Firewall</Text>
+              <Text style={styles.cardTitle}>Multi-Channel Intake</Text>
             </View>
             <Pressable
               onPress={() => {
@@ -142,9 +169,29 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
             ))}
           </View>
 
-          <Text style={styles.fieldLabel}>Paste text, ICS block, or handwritten note</Text>
+          {Platform.OS === 'web' && (sourceType === 'flyer' || sourceType === 'paper_snapshot') && (
+            <View style={{ marginTop: 10 }}>
+              <Text style={styles.fieldLabel}>Attach flyer or counter photo (optional)</Text>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    setAttachedFileName(file.name);
+                    if (!rawInput.trim()) {
+                      setRawInput(`Photo attached: ${file.name} — add or verify event details below.`);
+                    }
+                  }
+                }}
+                style={{ fontSize: 13 }}
+              />
+            </View>
+          )}
+
+          <Text style={styles.fieldLabel}>Paste text, ICS block, or photo caption</Text>
           <TextInput
-            style={[styles.input, { minHeight: 110, textAlignVertical: 'top' }]}
+            style={[styles.input, { minHeight: 105, textAlignVertical: 'top' }]}
             value={rawInput}
             onChangeText={setRawInput}
             placeholder="Paste a coach text, school flyer excerpt, VEVENT block, or kitchen counter note..."
@@ -164,44 +211,149 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
           </Pressable>
         </View>
 
-        <View style={[{ gap: 12 }, isWide && { flex: 1.4 }]}>
-          <Text style={styles.cardTitle}>Pending Review ({pendingDiffs.length})</Text>
+        {/* Triage Queue with Status Filter Tabs */}
+        <View style={[{ gap: 12 }, isWide && { flex: 1.45 }]}>
+          <View style={styles.filterTabRow}>
+            {STATUS_TABS.map((st) => {
+              const active = statusFilter === st;
+              return (
+                <Pressable
+                  key={st}
+                  style={[styles.filterTab, active && styles.filterTabActive]}
+                  onPress={() => setStatusFilter(st)}
+                >
+                  <Text style={[styles.filterTabText, active && styles.filterTabTextActive]}>
+                    {st} ({countsByStatus[st]})
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
-          {pendingDiffs.length === 0 ? (
+          {filteredDiffs.length === 0 ? (
             <View style={styles.emptyCard}>
               <Ionicons name="checkmark-circle-outline" size={28} color={COLORS.sage} />
-              <Text style={styles.cardTitle}>Triage queue is clear</Text>
+              <Text style={styles.cardTitle}>No {statusFilter} triage items</Text>
               <Text style={styles.pageSubtitle}>
-                All incoming changes have been reviewed. Paste an SMS or paper note to queue a candidate change.
+                {statusFilter === 'pending'
+                  ? 'All incoming changes have been reviewed. Paste an SMS or pull Google Calendar to queue a candidate.'
+                  : `Items you mark as ${statusFilter} will appear here.`}
               </Text>
             </View>
           ) : (
-            pendingDiffs.map((diff) => {
-              const selectedTarget = mergeTargets[diff.id] ?? diff.targetEventId ?? '';
+            filteredDiffs.map((rawDiff) => {
+              const diff = getEffectiveDiff(rawDiff);
+              const selectedTargetId = mergeTargets[diff.id] ?? diff.targetEventId ?? '';
+              const targetEvent = events.find((e) => e.id === selectedTargetId);
+              const isEditing = editingId === diff.id;
+
               return (
-                <View key={diff.id} style={styles.diffCard}>
+                <View key={diff.id} style={[styles.diffCard, diff.status !== 'pending' && { borderColor: COLORS.borderSubtle }]}>
                   <View style={styles.cardHeaderRow}>
                     <View style={styles.sourceBadge}>
-                      <Text style={styles.sourceBadgeText}>{diff.sourceType.replace('_', ' ')}</Text>
+                      <Text style={styles.sourceBadgeText}>From: {diff.sourceType.replace('_', ' ')}</Text>
                     </View>
-                    <Text style={styles.confidenceText}>
-                      {Math.round(diff.confidence * 100)}% parse · {diff.actionType.replace('_', ' ')}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text style={styles.confidenceText}>
+                        {Math.round(diff.confidence * 100)}% · {diff.actionType.replace('_', ' ')}
+                      </Text>
+                      {diff.status === 'pending' && (
+                        <Pressable onPress={() => setEditingId(isEditing ? null : diff.id)}>
+                          <Text style={styles.linkText}>{isEditing ? 'Done editing' : 'Edit inline'}</Text>
+                        </Pressable>
+                      )}
+                    </View>
                   </View>
 
                   <View style={styles.rawQuote}>
                     <Text style={styles.rawQuoteText}>{diff.rawInput}</Text>
                   </View>
 
-                  <Text style={styles.proposedTitle}>{diff.proposedTitle}</Text>
-                  <Text style={styles.proposedMeta}>
-                    {formatReadableDate(diff.proposedDate)} · {formatTime12h(diff.proposedStartTime)}–
-                    {formatTime12h(diff.proposedEndTime)}
-                    {diff.proposedLocation ? ` · ${diff.proposedLocation}` : ''}
-                  </Text>
+                  {isEditing ? (
+                    <View style={styles.editBox}>
+                      <Text style={styles.fieldLabel}>Title</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={diff.proposedTitle}
+                        onChangeText={(v) => updateEditField(diff.id, 'proposedTitle', v)}
+                      />
+                      <View style={styles.twoCol}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.fieldLabel}>Date (YYYY-MM-DD)</Text>
+                          <TextInput
+                            style={styles.input}
+                            value={diff.proposedDate}
+                            onChangeText={(v) => updateEditField(diff.id, 'proposedDate', v)}
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.fieldLabel}>Location</Text>
+                          <TextInput
+                            style={styles.input}
+                            value={diff.proposedLocation}
+                            onChangeText={(v) => updateEditField(diff.id, 'proposedLocation', v)}
+                          />
+                        </View>
+                      </View>
+                      <View style={styles.twoCol}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.fieldLabel}>Start (HH:MM)</Text>
+                          <TextInput
+                            style={styles.input}
+                            value={diff.proposedStartTime}
+                            onChangeText={(v) => updateEditField(diff.id, 'proposedStartTime', v)}
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.fieldLabel}>End (HH:MM)</Text>
+                          <TextInput
+                            style={styles.input}
+                            value={diff.proposedEndTime}
+                            onChangeText={(v) => updateEditField(diff.id, 'proposedEndTime', v)}
+                          />
+                        </View>
+                      </View>
+                    </View>
+                  ) : (
+                    <>
+                      <Text style={styles.proposedTitle}>{diff.proposedTitle}</Text>
+                      <Text style={styles.proposedMeta}>
+                        {formatReadableDate(diff.proposedDate)} · {formatTime12h(diff.proposedStartTime)}–
+                        {formatTime12h(diff.proposedEndTime)}
+                        {diff.proposedLocation ? ` · ${diff.proposedLocation}` : ''}
+                      </Text>
+                    </>
+                  )}
+
+                  {/* Field-Level Before -> After Diff Preview */}
+                  {targetEvent && diff.status === 'pending' && (
+                    <View style={styles.diffCompareBox}>
+                      <Text style={styles.diffCompareHeader}>Before → After (merging into {targetEvent.title})</Text>
+                      {(targetEvent.date !== diff.proposedDate ||
+                        targetEvent.startTime !== diff.proposedStartTime ||
+                        targetEvent.endTime !== diff.proposedEndTime) && (
+                        <Text style={styles.diffCompareLine}>
+                          Time: {targetEvent.date} {formatTime12h(targetEvent.startTime)}–{formatTime12h(targetEvent.endTime)} →{' '}
+                          <Text style={styles.diffAfter}>
+                            {diff.proposedDate} {formatTime12h(diff.proposedStartTime)}–{formatTime12h(diff.proposedEndTime)}
+                          </Text>
+                        </Text>
+                      )}
+                      {targetEvent.location !== diff.proposedLocation && diff.proposedLocation ? (
+                        <Text style={styles.diffCompareLine}>
+                          Location: {targetEvent.location || '(none)'} → <Text style={styles.diffAfter}>{diff.proposedLocation}</Text>
+                        </Text>
+                      ) : null}
+                      {targetEvent.title !== diff.proposedTitle && (
+                        <Text style={styles.diffCompareLine}>
+                          Title: {targetEvent.title} → <Text style={styles.diffAfter}>{diff.proposedTitle}</Text>
+                        </Text>
+                      )}
+                    </View>
+                  )}
 
                   {diff.proposedChips.length > 0 && (
-                    <View style={styles.pillRow}>
+                    <View style={[styles.pillRow, { marginTop: 8 }]}>
                       {diff.proposedChips.map((chip) => (
                         <View key={chip.id} style={styles.chipBadge}>
                           <Text style={styles.chipBadgeText}>
@@ -212,25 +364,23 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                     </View>
                   )}
 
-                  {events.length > 0 && (
+                  {diff.status === 'pending' && events.length > 0 && (
                     <View style={{ marginTop: 10 }}>
                       <Text style={styles.fieldLabel}>Merge target (optional)</Text>
                       <View style={styles.pillRow}>
                         <Pressable
-                          style={[styles.pill, !selectedTarget && styles.pillActive]}
+                          style={[styles.pill, !selectedTargetId && styles.pillActive]}
                           onPress={() => setMergeTargets((p) => ({ ...p, [diff.id]: '' }))}
                         >
-                          <Text style={[styles.pillText, !selectedTarget && styles.pillTextActive]}>
-                            New Event
-                          </Text>
+                          <Text style={[styles.pillText, !selectedTargetId && styles.pillTextActive]}>New Event</Text>
                         </Pressable>
                         {events.slice(0, 4).map((ev) => (
                           <Pressable
                             key={ev.id}
-                            style={[styles.pill, selectedTarget === ev.id && styles.pillActive]}
+                            style={[styles.pill, selectedTargetId === ev.id && styles.pillActive]}
                             onPress={() => setMergeTargets((p) => ({ ...p, [diff.id]: ev.id }))}
                           >
-                            <Text style={[styles.pillText, selectedTarget === ev.id && styles.pillTextActive]}>
+                            <Text style={[styles.pillText, selectedTargetId === ev.id && styles.pillTextActive]}>
                               {ev.title}
                             </Text>
                           </Pressable>
@@ -239,42 +389,36 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                     </View>
                   )}
 
-                  <View style={styles.resolveRow}>
-                    <Pressable style={styles.sageBtn} onPress={() => onResolveDiff(diff, 'approved')}>
-                      <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" />
-                      <Text style={styles.btnWhiteText}>Approve as New</Text>
-                    </Pressable>
-                    {selectedTarget ? (
-                      <Pressable
-                        style={styles.darkBtn}
-                        onPress={() => onResolveDiff(diff, 'merged', selectedTarget)}
-                      >
-                        <Ionicons name="git-merge-outline" size={15} color="#FFFFFF" />
-                        <Text style={styles.btnWhiteText}>Merge</Text>
+                  {diff.status === 'pending' ? (
+                    <View style={styles.resolveRow}>
+                      <Pressable style={styles.sageBtn} onPress={() => onResolveDiff(diff, 'approved')}>
+                        <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" />
+                        <Text style={styles.btnWhiteText}>Approve as New</Text>
                       </Pressable>
-                    ) : null}
-                    <Pressable style={styles.secondaryBtn} onPress={() => onResolveDiff(diff, 'dismissed')}>
-                      <Ionicons name="close-circle-outline" size={15} color={COLORS.inkPrimary} />
-                      <Text style={styles.secondaryBtnText}>Dismiss</Text>
-                    </Pressable>
-                  </View>
+                      {selectedTargetId ? (
+                        <Pressable
+                          style={styles.darkBtn}
+                          onPress={() => onResolveDiff(diff, 'merged', selectedTargetId)}
+                        >
+                          <Ionicons name="git-merge-outline" size={15} color="#FFFFFF" />
+                          <Text style={styles.btnWhiteText}>Edit & Merge</Text>
+                        </Pressable>
+                      ) : null}
+                      <Pressable style={styles.secondaryBtn} onPress={() => onResolveDiff(diff, 'dismissed')}>
+                        <Ionicons name="close-circle-outline" size={15} color={COLORS.inkPrimary} />
+                        <Text style={styles.secondaryBtnText}>Dismiss</Text>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <View style={{ marginTop: 8 }}>
+                      <View style={[styles.statusTag, { alignSelf: 'flex-start' }]}>
+                        <Text style={styles.statusTagText}>Status: {diff.status}</Text>
+                      </View>
+                    </View>
+                  )}
                 </View>
               );
             })
-          )}
-
-          {resolvedDiffs.length > 0 && (
-            <View style={styles.card}>
-              <Text style={[styles.fieldLabel, { marginTop: 0 }]}>Recently Resolved</Text>
-              {resolvedDiffs.map((d) => (
-                <View key={d.id} style={styles.resolvedRow}>
-                  <Text style={styles.resolvedTitle}>{d.proposedTitle}</Text>
-                  <View style={styles.statusTag}>
-                    <Text style={styles.statusTagText}>{d.status}</Text>
-                  </View>
-                </View>
-              ))}
-            </View>
           )}
         </View>
       </View>
@@ -314,7 +458,7 @@ const styles = StyleSheet.create({
   cardHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   cardTitle: { fontSize: 16, fontWeight: '700', color: COLORS.inkPrimary },
   linkText: { fontSize: 12, fontWeight: '600', color: COLORS.triage },
-  fieldLabel: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary, marginTop: 10, marginBottom: 6 },
+  fieldLabel: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary, marginTop: 10, marginBottom: 5 },
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   pill: {
     paddingHorizontal: 10,
@@ -327,15 +471,48 @@ const styles = StyleSheet.create({
   pillActive: { backgroundColor: COLORS.inkPrimary, borderColor: COLORS.inkPrimary },
   pillText: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary },
   pillTextActive: { color: '#FFFFFF' },
+  filterTabRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    backgroundColor: COLORS.subtle,
+    padding: 4,
+    borderRadius: 10,
+  },
+  filterTab: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7 },
+  filterTabActive: { backgroundColor: COLORS.surface },
+  filterTabText: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary, textTransform: 'capitalize' },
+  filterTabTextActive: { color: COLORS.inkPrimary, fontWeight: '700' },
   input: {
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
     borderRadius: 10,
-    padding: 11,
+    padding: 10,
     fontSize: 14,
     color: COLORS.inkPrimary,
     backgroundColor: COLORS.surface,
   },
+  twoCol: { flexDirection: 'row', gap: 8 },
+  editBox: {
+    backgroundColor: COLORS.canvas,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 8,
+  },
+  diffCompareBox: {
+    backgroundColor: COLORS.slateBg,
+    borderWidth: 1,
+    borderColor: COLORS.slateBorder,
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 8,
+    gap: 4,
+  },
+  diffCompareHeader: { fontSize: 11, fontWeight: '700', color: COLORS.slate, textTransform: 'uppercase' },
+  diffCompareLine: { fontSize: 12, color: COLORS.inkSecondary },
+  diffAfter: { fontWeight: '700', color: COLORS.inkPrimary },
   triageBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -348,7 +525,7 @@ const styles = StyleSheet.create({
   },
   triageBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   sourceBadge: { backgroundColor: COLORS.triageBg, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999 },
-  sourceBadgeText: { fontSize: 11, fontWeight: '700', color: COLORS.triage, textTransform: 'uppercase' },
+  sourceBadgeText: { fontSize: 11, fontWeight: '700', color: COLORS.triage, textTransform: 'capitalize' },
   confidenceText: { fontSize: 11, color: COLORS.inkMuted },
   rawQuote: {
     backgroundColor: COLORS.canvas,
@@ -360,7 +537,7 @@ const styles = StyleSheet.create({
   },
   rawQuoteText: { fontSize: 13, color: COLORS.inkSecondary },
   proposedTitle: { fontSize: 16, fontWeight: '700', color: COLORS.inkPrimary },
-  proposedMeta: { fontSize: 12, color: COLORS.inkSecondary, marginTop: 3, marginBottom: 8 },
+  proposedMeta: { fontSize: 12, color: COLORS.inkSecondary, marginTop: 3 },
   chipBadge: {
     backgroundColor: COLORS.amberBg,
     borderWidth: 1,
@@ -402,15 +579,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   secondaryBtnText: { color: COLORS.inkPrimary, fontSize: 13, fontWeight: '600' },
-  resolvedRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 7,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.subtle,
-  },
-  resolvedTitle: { fontSize: 13, color: COLORS.inkPrimary },
-  statusTag: { backgroundColor: COLORS.subtle, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
+  statusTag: { backgroundColor: COLORS.subtle, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   statusTagText: { fontSize: 11, fontWeight: '600', color: COLORS.inkSecondary, textTransform: 'capitalize' },
 });

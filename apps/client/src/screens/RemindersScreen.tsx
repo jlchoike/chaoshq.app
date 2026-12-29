@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../theme';
-import type { HouseholdEvent, ReminderPreferences, TriageDiff } from '../types';
+import type { HouseholdEvent, NavTab, ReminderPreferences, TriageDiff } from '../types';
 import { formatDateISO, formatTime12h, isWithinQuietHours } from '../utils/schedule';
 
 interface RemindersScreenProps {
@@ -10,6 +10,7 @@ interface RemindersScreenProps {
   events: HouseholdEvent[];
   triageDiffs: TriageDiff[];
   onSavePrefs: (updated: Omit<ReminderPreferences, 'id' | 'ownerId' | 'updatedAt'>) => Promise<void>;
+  onDeepLink: (mode: NavTab, dateISO: string) => void;
 }
 
 const TIMEZONES = ['America/Detroit', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'];
@@ -19,6 +20,7 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
   events,
   triageDiffs,
   onSavePrefs,
+  onDeepLink,
 }) => {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
@@ -51,15 +53,17 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
 
   const pendingNudges = useMemo(() => {
     const today = formatDateISO(new Date());
-    const nudges: { id: string; title: string; detail: string; kind: string }[] = [];
+    const nudges: { id: string; title: string; detail: string; kind: string; targetMode: NavTab; targetDate: string }[] = [];
     const pendingCount = triageDiffs.filter((d) => d.status === 'pending').length;
 
     if (triageSummaryEnabled && pendingCount > 0) {
       nudges.push({
         id: 'nudge-triage',
         title: `${pendingCount} pending ${pendingCount === 1 ? 'item' : 'items'} in Triage Firewall`,
-        detail: `Batched for ${formatTime12h(morningDigestTime)} digest (held during quiet hours).`,
+        detail: `Batched for ${formatTime12h(morningDigestTime)} digest · Tap to open Triage`,
         kind: 'Triage Digest',
+        targetMode: 'triage',
+        targetDate: today,
       });
     }
 
@@ -70,8 +74,10 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
           nudges.push({
             id: `nudge-chip-${ev.id}`,
             title: `Unclaimed logistics for ${ev.title}`,
-            detail: `${unclaimed.map((c) => `${c.type}: ${c.label}`).join(', ')} · Nudge ${leadMinutes}m before ${formatTime12h(ev.startTime)}`,
+            detail: `${unclaimed.map((c) => `${c.type}: ${c.label}`).join(', ')} · Tap to open ${ev.date}`,
             kind: 'Logistics Gap',
+            targetMode: 'day',
+            targetDate: ev.date,
           });
         }
       }
@@ -187,7 +193,11 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
             </View>
           ) : (
             pendingNudges.map((n) => (
-              <View key={n.id} style={styles.nudgeRow}>
+              <Pressable
+                key={n.id}
+                style={styles.nudgeRow}
+                onPress={() => onDeepLink(n.targetMode, n.targetDate)}
+              >
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <Text style={styles.nudgeTitle}>{n.title}</Text>
                   <View style={styles.kindTag}>
@@ -195,7 +205,7 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
                   </View>
                 </View>
                 <Text style={styles.nudgeDetail}>{n.detail}</Text>
-              </View>
+              </Pressable>
             ))
           )}
         </View>

@@ -72,10 +72,17 @@ type ReminderPreferences struct {
 	UpdatedAt            string `json:"updatedAt" firestore:"updatedAt"`
 }
 
-type PendingNudge struct {
-	ID          string `json:"id"`
-	Kind        string `json:"kind"`
-	Title       string `json:"title"`
-	Detail      string `json:"detail"`
-	HeldByQuiet bool   `json:"heldByQuiet"`
+// SyncNudgeRecord carries deterministic idempotency ID (<trigger>_<YYYY-MM-DD>)
+// and deep-link routing metadata (target_mode + target_date).
+type SyncNudgeRecord struct {
+	ID          string `json:"id" firestore:"id"`
+	OwnerID     string `json:"ownerId" firestore:"ownerId"`
+	Trigger     string `json:"trigger" firestore:"trigger"`
+	Kind        string `json:"kind" firestore:"kind"`
+	Title       string `json:"title" firestore:"title"`
+	Detail      string `json:"detail" firestore:"detail"`
+	TargetMode  string `json:"target_mode" firestore:"target_mode"`
+	TargetDate  string `json:"target_date" firestore:"target_date"`
+	HeldByQuiet bool   `json:"heldByQuiet" firestore:"heldByQuiet"`
+	CreatedAt   string `json:"createdAt" firestore:"createdAt"`
 }

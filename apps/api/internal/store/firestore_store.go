@@ -17,12 +17,16 @@ import (
 // tested deterministically in memory.
 type HouseholdStore interface {
 	GetReminderPrefs(ctx context.Context, ownerID, defaultTZ string) (models.ReminderPreferences, error)
+	SaveReminderPrefs(ctx context.Context, prefs models.ReminderPreferences) error
 	ListEvents(ctx context.Context, ownerID string) ([]models.HouseholdEvent, error)
+	ListTasks(ctx context.Context, ownerID string) ([]models.HouseholdTask, error)
 	ListTriageDiffs(ctx context.Context, ownerID string) ([]models.TriageDiff, error)
-	CountConfiguredHouseholds(ctx context.Context, limit int) (int, error)
+	CreateTriageDiff(ctx context.Context, diff models.TriageDiff) (string, error)
+	ResolveTriageDiff(ctx context.Context, ownerID, diffID, resolution, resolvedAt string) error
+	ListAllReminderPrefs(ctx context.Context, limit int) ([]models.ReminderPreferences, error)
+	CreateNudgeIfNotExists(ctx context.Context, nudge models.SyncNudgeRecord) (bool, error)
 }
 
-// FirestoreStore implements HouseholdStore against Firestore Enterprise.
 type FirestoreStore struct {
 	client *firestore.Client
 }
@@ -31,8 +35,6 @@ func NewFirestoreStore(client *firestore.Client) *FirestoreStore {
 	return &FirestoreStore{client: client}
 }
 
-// DefaultReminderPrefs defines the household's zero-noise baseline when no
-// preference document exists yet (defining missing-prefs out of existence).
 func DefaultReminderPrefs(ownerID, defaultTZ string) models.ReminderPreferences {
 	if defaultTZ == "" {
 		defaultTZ = "America/Detroit"
@@ -55,7 +57,6 @@ func (s *FirestoreStore) GetReminderPrefs(ctx context.Context, ownerID, defaultT
 	if s.client == nil {
 		return defaults, errors.New("firestore client is nil")
 	}
-
 	snap, err := s.client.Collection("reminder_prefs").Doc(ownerID).Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
@@ -63,13 +64,20 @@ func (s *FirestoreStore) GetReminderPrefs(ctx context.Context, ownerID, defaultT
 		}
 		return defaults, err
 	}
-
 	prefs := defaults
 	if err := snap.DataTo(&prefs); err != nil {
 		return defaults, err
 	}
 	prefs.ID = snap.Ref.ID
 	return prefs, nil
+}
+
+func (s *FirestoreStore) SaveReminderPrefs(ctx context.Context, prefs models.ReminderPreferences) error {
+	if s.client == nil {
+		return errors.New("firestore client is nil")
+	}
+	_, err := s.client.Collection("reminder_prefs").Doc(prefs.OwnerID).Set(ctx, prefs)
+	return err
 }
 
 func (s *FirestoreStore) ListEvents(ctx context.Context, ownerID string) ([]models.HouseholdEvent, error) {
@@ -94,6 +102,31 @@ func (s *FirestoreStore) ListEvents(ctx context.Context, ownerID string) ([]mode
 		}
 		ev.ID = doc.Ref.ID
 		events = append(events, ev)
+	}
+}
+
+func (s *FirestoreStore) ListTasks(ctx context.Context, ownerID string) ([]models.HouseholdTask, error) {
+	if s.client == nil {
+		return nil, errors.New("firestore client is nil")
+	}
+	iter := s.client.Collection("tasks").Where("ownerId", "==", ownerID).Documents(ctx)
+	defer iter.Stop()
+
+	tasks := make([]models.HouseholdTask, 0)
+	for {
+		doc, err := iter.Next()
+		if err == iterator.Done {
+			return tasks, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		var t models.HouseholdTask
+		if err := doc.DataTo(&t); err != nil {
+			return nil, err
+		}
+		t.ID = doc.Ref.ID
+		tasks = append(tasks, t)
 	}
 }
 
@@ -122,9 +155,43 @@ func (s *FirestoreStore) ListTriageDiffs(ctx context.Context, ownerID string) ([
 	}
 }
 
-func (s *FirestoreStore) CountConfiguredHouseholds(ctx context.Context, limit int) (int, error) {
+func (s *FirestoreStore) CreateTriageDiff(ctx context.Context, diff models.TriageDiff) (string, error) {
 	if s.client == nil {
-		return 0, errors.New("firestore client is nil")
+		return "", errors.New("firestore client is nil")
+	}
+	ref, _, err := s.client.Collection("triage_diffs").Add(ctx, diff)
+	if err != nil {
+		return "", err
+	}
+	return ref.ID, nil
+}
+
+func (s *FirestoreStore) ResolveTriageDiff(ctx context.Context, ownerID, diffID, resolution, resolvedAt string) error {
+	if s.client == nil {
+		return errors.New("firestore client is nil")
+	}
+	ref := s.client.Collection("triage_diffs").Doc(diffID)
+	snap, err := ref.Get(ctx)
+	if err != nil {
+		return err
+	}
+	var existing models.TriageDiff
+	if err := snap.DataTo(&existing); err != nil {
+		return err
+	}
+	if existing.OwnerID != ownerID {
+		return errors.New("forbidden")
+	}
+	_, err = ref.Update(ctx, []firestore.Update{
+		{Path: "status", Value: resolution},
+		{Path: "resolvedAt", Value: resolvedAt},
+	})
+	return err
+}
+
+func (s *FirestoreStore) ListAllReminderPrefs(ctx context.Context, limit int) ([]models.ReminderPreferences, error) {
+	if s.client == nil {
+		return nil, errors.New("firestore client is nil")
 	}
 	if limit <= 0 {
 		limit = 50
@@ -132,15 +199,37 @@ func (s *FirestoreStore) CountConfiguredHouseholds(ctx context.Context, limit in
 	iter := s.client.Collection("reminder_prefs").Limit(limit).Documents(ctx)
 	defer iter.Stop()
 
-	count := 0
+	list := make([]models.ReminderPreferences, 0)
 	for {
-		_, err := iter.Next()
+		doc, err := iter.Next()
 		if err == iterator.Done {
-			return count, nil
+			return list, nil
 		}
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
-		count++
+		var p models.ReminderPreferences
+		if err := doc.DataTo(&p); err != nil {
+			return nil, err
+		}
+		p.ID = doc.Ref.ID
+		list = append(list, p)
 	}
+}
+
+// CreateNudgeIfNotExists persists a deterministic nudge ID (<trigger>_<YYYY-MM-DD>)
+// using Firestore Create and ignores codes.AlreadyExists for strict idempotency.
+func (s *FirestoreStore) CreateNudgeIfNotExists(ctx context.Context, nudge models.SyncNudgeRecord) (bool, error) {
+	if s.client == nil {
+		return false, errors.New("firestore client is nil")
+	}
+	docID := nudge.OwnerID + "_" + nudge.ID
+	_, err := s.client.Collection("sync_nudges").Doc(docID).Create(ctx, nudge)
+	if err != nil {
+		if status.Code(err) == codes.AlreadyExists {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }

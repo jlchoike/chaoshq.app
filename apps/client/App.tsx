@@ -252,6 +252,10 @@ export default function App() {
             events={household.events}
             triageDiffs={household.triageDiffs}
             onSavePrefs={household.saveReminderPrefs}
+            onDeepLink={(mode, dateISO) => {
+              setSelectedDate(dateISO);
+              setActiveTab(mode);
+            }}
           />
         )}
       </ScrollView>

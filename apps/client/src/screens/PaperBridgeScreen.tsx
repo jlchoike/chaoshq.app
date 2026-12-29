@@ -41,6 +41,14 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
     }
   };
 
+  const printedAt = useMemo(() => {
+    const now = new Date();
+    const date = now.toISOString().slice(0, 10);
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    return `${date} ${hh}:${mm} America/Detroit`;
+  }, []);
+
   return (
     <View style={styles.container}>
       <View style={styles.headerRow} nativeID="paper-no-print-header">
@@ -64,7 +72,10 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
             <Text style={styles.sheetTitle}>ChaosHQ — Kitchen Counter Week</Text>
             <Text style={styles.sheetSub}>Week of {formatReadableDate(weekDates[0])} · America/Detroit</Text>
           </View>
-          <Text style={styles.sheetHint}>Write additions on ruled lines → capture to Triage</Text>
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={styles.sheetHint}>printed_at: {printedAt}</Text>
+            <Text style={styles.sheetHint}>Write additions on ruled lines → capture to Triage</Text>
+          </View>
         </View>
 
         <View style={styles.sheetGrid}>
