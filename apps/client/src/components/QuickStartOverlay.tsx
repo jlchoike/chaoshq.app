@@ -1,15 +1,24 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../theme';
+import { COLORS, FONTS, RADII } from '../theme';
+import { BrandAccentBar, BrandLogo } from './BrandLogo';
 import type { InstallMode } from '../services/pwaInstall';
+import {
+  getFeaturedPlaybooks,
+  getMorePlaybookIdeas,
+  type PlaybookId,
+} from '../services/playbooks';
 
 interface QuickStartOverlayProps {
   visible: boolean;
+  asModal?: boolean;
   isSignedIn: boolean;
   installMode: InstallMode;
   onOpenPlaybooks: () => void;
+  onKickstartPlaybook: (templateId: PlaybookId) => void;
   onJumpToInbox: () => void;
+  onJumpToPaper: () => void;
   onJumpToSharing: () => void;
   onOpenInstall: () => void;
   onSignIn: () => void;
@@ -18,25 +27,37 @@ interface QuickStartOverlayProps {
 }
 
 /**
- * Mode-aware Quick Start onboarding card:
- * - Preview Mode: uses the sample week & /share/demo to walk new visitors through ChaosHQ
- * - Signed-In Mode: 1-tap shortcuts to launch real Playbooks, scan photos, and configure alerts
+ * Playbooks & Quick Start Guidance Overlay (ChaosHQ HIG / Material 3):
+ * - Surface sits on surface-container-low (#EFF4FF) with crisp 1px outline-variant
+ *   (#C4C5D7) hairline border and 16px card corners.
+ * - Highlights the Top 3 Playbooks upfront with Cobalt (#0037B0) primary actions
+ *   and hides the remaining 5 under a collapsible "More ideas to organize around"
+ *   drawer with 1-tap kickstart.
+ * - Verb-first, warm co-parent voice ("Use Template", "Scan Flyer", "Print Fridge Sheet").
  */
 export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
   visible,
+  asModal = false,
   isSignedIn,
   installMode,
   onOpenPlaybooks,
+  onKickstartPlaybook,
   onJumpToInbox,
+  onJumpToPaper,
   onJumpToSharing,
   onOpenInstall,
   onSignIn,
   onOpenDemoShare,
   onDismiss,
 }) => {
+  const [showMoreIdeas, setShowMoreIdeas] = useState(false);
+
+  const featuredPlaybooks = useMemo(() => getFeaturedPlaybooks(), []);
+  const morePlaybookIdeas = useMemo(() => getMorePlaybookIdeas(), []);
+
   if (!visible) return null;
 
-  const tiles: {
+  const concepts: {
     id: string;
     icon: keyof typeof Ionicons.glyphMap;
     accent: string;
@@ -45,165 +66,534 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
     detail: string;
     cta: string;
     onPress: () => void;
-  }[] = isSignedIn
-    ? [
-        {
-          id: 'playbook',
-          icon: 'sparkles-outline',
-          accent: COLORS.triage,
-          bg: COLORS.triageBg,
-          title: 'Start a Carpool or Playbook',
-          detail: 'Auto-build runs, AM/PM riders & Who’s On It? spots — and invite neighbors by Email or SMS in 30 seconds.',
-          cta: 'Open Playbooks',
-          onPress: onOpenPlaybooks,
-        },
-        {
-          id: 'photo',
-          icon: 'camera-outline',
-          accent: COLORS.slate,
-          bg: COLORS.slateBg,
-          title: 'Scan a Whole Month from a Photo',
-          detail: 'Snap a wall calendar or school flyer — every date lands in Inbox to approve in 1 tap.',
-          cta: 'Open Photo Scan',
-          onPress: onJumpToInbox,
-        },
-        {
-          id: 'share',
+  }[] = [
+    {
+      id: 'photo-scan',
+      icon: 'camera-outline',
+      accent: COLORS.primary,
+      bg: COLORS.surfaceLow,
+      title: isSignedIn ? 'Scan a Calendar or Flyer' : 'Review Sample Inbox',
+      detail: isSignedIn
+        ? 'Snap a wall calendar or school flyer — every date lands in your Inbox to approve in 1 tap.'
+        : 'See how coach texts, flyers, and calendar photos wait for your yes/no before updating your schedule.',
+      cta: isSignedIn ? 'Scan Flyer' : 'Open Inbox',
+      onPress: onJumpToInbox,
+    },
+    {
+      id: 'fridge-sheet',
+      icon: 'document-text-outline',
+      accent: COLORS.triage,
+      bg: COLORS.triageBg,
+      title: 'Print a Weekly Fridge Sheet',
+      detail: 'Put a clean 7-day plan on your fridge, jot handwritten changes, and snap them back in.',
+      cta: 'Print Fridge Sheet',
+      onPress: onJumpToPaper,
+    },
+    isSignedIn
+      ? {
+          id: 'sharing-alerts',
           icon: 'notifications-outline',
           accent: COLORS.sage,
           bg: COLORS.sageBg,
-          title: 'Push Alerts, Magic Links & Co-Organizers',
-          detail: 'Turn on live Web Push alerts, manage Email/SMS channels, or promote a carpool Co-Organizer.',
-          cta: 'Open Heads-Up',
+          title: 'Share Magic Links & Alerts',
+          detail: 'Send zero-login caregiver links, enable Web Push alerts, or promote a carpool Co-Organizer.',
+          cta: 'Manage Sharing',
           onPress: onJumpToSharing,
-        },
-      ]
-    : [
-        {
+        }
+      : {
           id: 'demo-share',
           icon: 'link-outline',
           accent: COLORS.sage,
           bg: COLORS.sageBg,
-          title: 'Try a Sample Magic Link',
-          detail: 'See what a neighbor or grandparent sees — claim a sample carpool run or toggle riders with zero login.',
-          cta: 'Open /share/demo',
+          title: 'Try a Zero-Login Magic Link',
+          detail: 'Open /share/demo to see how neighbors claim runs and toggle riders without signing in.',
+          cta: 'Try Magic Link',
           onPress: onOpenDemoShare,
         },
-        {
-          id: 'sample-inbox',
-          icon: 'mail-unread-outline',
-          accent: COLORS.slate,
-          bg: COLORS.slateBg,
-          title: 'Walk Through Sample Inbox',
-          detail: 'See how coach texts, flyers, and calendar photos wait for your yes/no before changing your calendar.',
-          cta: 'View Sample Inbox',
-          onPress: onJumpToInbox,
-        },
-        {
-          id: 'signin',
-          icon: 'log-in-outline',
-          accent: COLORS.triage,
-          bg: COLORS.triageBg,
-          title: 'Start Your Real Family Calendar',
-          detail: 'Sign in with Google to clear sample data and launch your own Playbooks, Google Calendar sync, and alerts.',
-          cta: 'Sign in with Google',
-          onPress: onSignIn,
-        },
-      ];
+  ];
 
   if (isSignedIn && installMode !== 'installed') {
-    tiles.push({
+    concepts.push({
       id: 'install',
       icon: 'phone-portrait-outline',
-      accent: COLORS.amber,
-      bg: COLORS.amberBg,
-      title: 'Put ChaosHQ on Your Home Screen',
-      detail: 'Opens full-screen, works offline in school pickup lines, and unlocks phone alerts.',
+      accent: COLORS.primary,
+      bg: COLORS.surfaceLow,
+      title: 'Add to Your Home Screen',
+      detail: 'Opens full-screen, works offline in school pickup lines, and unlocks instant phone alerts.',
       cta: 'Install App',
       onPress: onOpenInstall,
     });
+  } else if (!isSignedIn) {
+    concepts.push({
+      id: 'signin',
+      icon: 'log-in-outline',
+      accent: COLORS.primary,
+      bg: COLORS.surfaceLow,
+      title: 'Start Your Real Family Hub',
+      detail: 'Sign in with Google to clear sample data and sync your own templates, Calendar, and alerts.',
+      cta: 'Sign in with Google',
+      onPress: onSignIn,
+    });
   }
 
-  return (
-    <View style={styles.card} nativeID="quick-start-overlay">
+  const content = (
+    <View
+      style={[styles.card, asModal && styles.modalCard]}
+      nativeID={asModal ? 'quick-start-modal' : 'quick-start-overlay'}
+      accessible={asModal}
+      aria-modal={asModal || undefined}
+      role={asModal ? 'dialog' : undefined}
+    >
+      <BrandAccentBar height={3} />
       <View style={styles.headerRow}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-          <View style={styles.kickerIcon}>
-            <Ionicons name="rocket-outline" size={15} color={COLORS.triage} />
-          </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+          <BrandLogo variant="appIcon" size="sm" />
           <View style={{ flex: 1 }}>
             <Text style={styles.kicker}>
               {isSignedIn
-                ? 'Quick Start · Set up your family hub in 60 seconds'
-                : 'Interactive Preview · Walk through ChaosHQ with sample data'}
+                ? 'Get organized in 60 seconds'
+                : 'See how ChaosHQ tames a busy week'}
             </Text>
             <Text style={styles.subtitle}>
               {isSignedIn
-                ? 'Pick one shortcut below — you’ll see how fast ChaosHQ tames a busy family week.'
-                : 'Explore the sample week below, try a Magic Link, or sign in with Google to start your real calendar.'}
+                ? 'Pick a top template below to build your week, or jump into a quick-start workflow.'
+                : 'Preview a top template, explore Photo Inbox & Fridge Sheet, or try a zero-login Magic Link.'}
             </Text>
           </View>
         </View>
-        <Pressable style={styles.dismissBtn} onPress={onDismiss}>
-          <Text style={styles.dismissText}>Hide</Text>
+        <Pressable
+          style={styles.dismissBtn}
+          onPress={onDismiss}
+          accessibilityLabel={asModal ? 'Close Quick Start guide' : 'Hide Quick Start guide'}
+        >
+          {asModal ? (
+            <Ionicons name="close" size={16} color={COLORS.inkSecondary} />
+          ) : (
+            <Text style={styles.dismissText}>Hide</Text>
+          )}
         </Pressable>
       </View>
 
-      <View style={styles.grid}>
-        {tiles.map((tile) => (
-          <Pressable key={tile.id} style={styles.tile} onPress={tile.onPress}>
-            <View style={[styles.tileIcon, { backgroundColor: tile.bg }]}>
-              <Ionicons name={tile.icon} size={17} color={tile.accent} />
-            </View>
-            <Text style={styles.tileTitle}>{tile.title}</Text>
-            <Text style={styles.tileDetail}>{tile.detail}</Text>
-            <View style={styles.tileFooter}>
-              <Text style={[styles.tileCta, { color: tile.accent }]}>{tile.cta}</Text>
-              <Ionicons name="arrow-forward" size={13} color={tile.accent} />
-            </View>
+      {/* Section 1: Top 3 Featured Playbooks + Hidden More Ideas */}
+      <View style={styles.sectionBlock}>
+        <View style={styles.sectionHeaderRow}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Ionicons name="sparkles-outline" size={14} color={COLORS.primary} />
+            <Text style={styles.sectionTitle}>TOP 3 TEMPLATES TO START WITH</Text>
+          </View>
+          <Pressable onPress={onOpenPlaybooks} style={styles.browseAllBtn}>
+            <Text style={styles.browseAllText}>All Templates →</Text>
           </Pressable>
-        ))}
+        </View>
+
+        <View style={styles.playbookGrid}>
+          {featuredPlaybooks.map((tpl) => (
+            <Pressable
+              key={tpl.id}
+              style={styles.playbookCard}
+              onPress={() => onKickstartPlaybook(tpl.id)}
+            >
+              <View style={styles.playbookCardTop}>
+                <View style={styles.playbookIcon}>
+                  <Ionicons
+                    name={tpl.icon as keyof typeof Ionicons.glyphMap}
+                    size={16}
+                    color={COLORS.primary}
+                  />
+                </View>
+                {tpl.badge ? (
+                  <View style={styles.badgePill}>
+                    <Text style={styles.badgePillText}>{tpl.badge}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.playbookName}>{tpl.name}</Text>
+              <Text style={styles.playbookOutcome}>{tpl.outcome}</Text>
+              <View style={styles.playbookFooter}>
+                <Text style={styles.setupTime}>{tpl.setupTime}</Text>
+                <View style={styles.kickstartRow}>
+                  <Text style={styles.kickstartText}>Use Template</Text>
+                  <Ionicons name="arrow-forward" size={12} color={COLORS.primary} />
+                </View>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Collapsible More Ideas Drawer */}
+        <Pressable
+          style={styles.ideasToggle}
+          onPress={() => setShowMoreIdeas((cur) => !cur)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showMoreIdeas }}
+        >
+          <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Ionicons name="bulb-outline" size={14} color={COLORS.triage} />
+              <Text style={styles.ideasToggleTitle}>
+                More ideas to organize around ({morePlaybookIdeas.length})
+              </Text>
+            </View>
+            {!showMoreIdeas && (
+              <Text style={styles.ideasPreview} numberOfLines={1}>
+                {morePlaybookIdeas.map((t) => t.name).join(' · ')}
+              </Text>
+            )}
+          </View>
+          <View style={styles.ideasChevronPill}>
+            <Text style={styles.ideasChevronText}>
+              {showMoreIdeas ? 'Hide ideas' : 'Show ideas'}
+            </Text>
+            <Ionicons
+              name={showMoreIdeas ? 'chevron-up' : 'chevron-down'}
+              size={14}
+              color={COLORS.primary}
+            />
+          </View>
+        </Pressable>
+
+        {showMoreIdeas && (
+          <View style={styles.ideasChipsWrap}>
+            {morePlaybookIdeas.map((tpl) => (
+              <Pressable
+                key={tpl.id}
+                style={styles.ideaChip}
+                onPress={() => onKickstartPlaybook(tpl.id)}
+              >
+                <Ionicons
+                  name={tpl.icon as keyof typeof Ionicons.glyphMap}
+                  size={14}
+                  color={COLORS.inkPrimary}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.ideaChipName}>{tpl.name}</Text>
+                  <Text style={styles.ideaChipDesc} numberOfLines={1}>
+                    {tpl.outcome}
+                  </Text>
+                </View>
+                <View style={styles.ideaChipAction}>
+                  <Text style={styles.ideaChipActionText}>Start</Text>
+                  <Ionicons name="arrow-forward" size={11} color={COLORS.primary} />
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </View>
+
+      {/* Section 2: Other Quick-Start Concepts */}
+      <View style={styles.sectionBlock}>
+        <View style={styles.sectionHeaderRow}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Ionicons name="flash-outline" size={14} color={COLORS.sage} />
+            <Text style={[styles.sectionTitle, { color: COLORS.sage }]}>
+              MORE WAYS TO GET ORGANIZED FAST
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.grid}>
+          {concepts.map((tile) => (
+            <Pressable key={tile.id} style={styles.tile} onPress={tile.onPress}>
+              <View style={styles.tileTopRow}>
+                <View style={[styles.tileIcon, { backgroundColor: tile.bg }]}>
+                  <Ionicons name={tile.icon} size={16} color={tile.accent} />
+                </View>
+                <Text style={styles.tileTitle}>{tile.title}</Text>
+              </View>
+              <Text style={styles.tileDetail}>{tile.detail}</Text>
+              <View style={styles.tileFooter}>
+                <Text style={[styles.tileCta, { color: tile.accent }]}>{tile.cta}</Text>
+                <Ionicons name="arrow-forward" size={13} color={tile.accent} />
+              </View>
+            </Pressable>
+          ))}
+        </View>
       </View>
     </View>
   );
+
+  if (asModal) {
+    return (
+      <Modal visible transparent animationType="fade" onRequestClose={onDismiss}>
+        <View style={styles.modalBackdrop}>
+          <ScrollView
+            style={styles.modalScroll}
+            contentContainerStyle={styles.modalScrollContent}
+          >
+            {content}
+          </ScrollView>
+        </View>
+      </Modal>
+    );
+  }
+
+  return content;
 };
 
 const styles = StyleSheet.create({
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11,28,48,0.48)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  modalScroll: {
+    width: '100%',
+    maxWidth: 760,
+    maxHeight: '92%',
+  },
+  modalScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
   card: {
-    backgroundColor: COLORS.triageBg,
+    backgroundColor: COLORS.surfaceLow,
     borderWidth: 1,
-    borderColor: COLORS.triageBorder,
-    borderRadius: 16,
-    padding: 15,
-    gap: 12,
+    borderColor: COLORS.borderStrong,
+    borderRadius: RADII.card,
+    padding: 16,
+    gap: 16,
+  },
+  modalCard: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    shadowColor: '#0B1C30',
+    shadowOpacity: 0.14,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 12,
   },
-  kickerIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: '#FFFFFF',
+  kicker: {
+    fontFamily: FONTS.display,
+    fontSize: 20,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.2,
+    lineHeight: 24,
+  },
+  subtitle: {
+    fontFamily: FONTS.body,
+    fontSize: 13,
+    color: COLORS.inkSecondary,
+    marginTop: 2,
+    lineHeight: 18,
+  },
+  dismissBtn: {
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.triageBorder,
+    borderColor: COLORS.borderStrong,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: RADII.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  kicker: { fontSize: 14, fontWeight: '700', color: COLORS.inkPrimary },
-  subtitle: { fontSize: 12, color: COLORS.inkSecondary, marginTop: 1 },
-  dismissBtn: {
-    backgroundColor: '#FFFFFF',
+  dismissText: {
+    fontFamily: FONTS.body,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.inkSecondary,
+  },
+  sectionBlock: {
+    gap: 10,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  sectionTitle: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+    letterSpacing: 0.5,
+  },
+  browseAllBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  browseAllText: {
+    fontFamily: FONTS.body,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  playbookGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  playbookCard: {
+    flexGrow: 1,
+    flexBasis: 205,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    borderRadius: RADII.card,
+    padding: 14,
+    gap: 6,
+  },
+  playbookCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    marginBottom: 2,
+  },
+  playbookIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: RADII.control,
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgePill: {
+    backgroundColor: COLORS.triageBg,
     borderWidth: 1,
     borderColor: COLORS.triageBorder,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADII.full,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
   },
-  dismissText: { fontSize: 12, fontWeight: '700', color: COLORS.triage },
+  badgePillText: {
+    fontFamily: FONTS.body,
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.triage,
+  },
+  playbookName: {
+    fontFamily: FONTS.body,
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  playbookOutcome: {
+    fontFamily: FONTS.body,
+    fontSize: 12.5,
+    color: COLORS.inkSecondary,
+    lineHeight: 17,
+    flex: 1,
+  },
+  playbookFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 6,
+  },
+  setupTime: {
+    fontFamily: FONTS.mono,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  kickstartRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  kickstartText: {
+    fontFamily: FONTS.body,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  ideasToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    borderRadius: RADII.control,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  ideasToggleTitle: {
+    fontFamily: FONTS.body,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  ideasPreview: {
+    fontFamily: FONTS.body,
+    fontSize: 12,
+    color: COLORS.inkSecondary,
+  },
+  ideasChevronPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: RADII.full,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  ideasChevronText: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  ideasChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  ideaChip: {
+    flexGrow: 1,
+    flexBasis: 220,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: RADII.control,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  ideaChipName: {
+    fontFamily: FONTS.body,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  ideaChipDesc: {
+    fontFamily: FONTS.body,
+    fontSize: 11.5,
+    color: COLORS.inkSecondary,
+  },
+  ideaChipAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: COLORS.surfaceLow,
+    borderRadius: RADII.full,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  ideaChipActionText: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -211,23 +601,40 @@ const styles = StyleSheet.create({
   },
   tile: {
     flexGrow: 1,
-    flexBasis: 210,
-    backgroundColor: '#FFFFFF',
+    flexBasis: 205,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
-    borderRadius: 12,
+    borderRadius: RADII.card,
     padding: 12,
     gap: 6,
   },
+  tileTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   tileIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
+    width: 30,
+    height: 30,
+    borderRadius: RADII.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tileTitle: { fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary },
-  tileDetail: { fontSize: 12, color: COLORS.inkSecondary, lineHeight: 17, flex: 1 },
-  tileFooter: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
-  tileCta: { fontSize: 12, fontWeight: '700' },
+  tileTitle: {
+    flex: 1,
+    fontFamily: FONTS.body,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  tileDetail: {
+    fontFamily: FONTS.body,
+    fontSize: 12,
+    color: COLORS.inkSecondary,
+    lineHeight: 17,
+    flex: 1,
+  },
+  tileFooter: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  tileCta: { fontFamily: FONTS.body, fontSize: 12, fontWeight: '700' },
 });

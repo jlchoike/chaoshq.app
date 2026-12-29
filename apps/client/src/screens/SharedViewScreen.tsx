@@ -13,6 +13,7 @@ import { auth, signInWithGooglePopup } from '../firebase';
 import { buildSampleData } from '../sampleData';
 import { getSharedLinkGuide } from '../services/guideEngine';
 import { COLORS } from '../theme';
+import { BrandAccentBar, BrandLogo } from '../components/BrandLogo';
 import type { EventCategory, LogisticsChip, RiderStatus } from '../types';
 import { formatReadableDate, formatShortWeekday, formatTime12h } from '../utils/schedule';
 
@@ -412,16 +413,14 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
     <SafeAreaView style={styles.shell}>
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.headerCard}>
+          <BrandAccentBar height={3} />
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-            <View style={styles.brandRow}>
-              <View style={styles.brandMark}>
-                <Text style={styles.brandMarkText}>C</Text>
-              </View>
-              <View>
-                <Text style={styles.brandTitle}>ChaosHQ · Shared Schedule</Text>
-                <Text style={styles.brandSub}>{data?.label || 'Family & Caregiver View'}</Text>
-              </View>
-            </View>
+            <BrandLogo
+              variant="lockup"
+              size="sm"
+              suffix=" · Shared Schedule"
+              tagline={data?.label || 'Family & Caregiver View'}
+            />
             <Pressable
               style={{
                 flexDirection: 'row',

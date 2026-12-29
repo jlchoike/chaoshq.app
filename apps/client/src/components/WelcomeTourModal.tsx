@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../theme';
+import { BrandAccentBar, BrandLogo } from './BrandLogo';
 import { getWelcomeSteps } from '../services/guideEngine';
 
 interface WelcomeTourModalProps {
@@ -36,14 +37,19 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({
     <Modal visible transparent animationType="fade" onRequestClose={onSkip}>
       <View style={styles.backdrop}>
         <View style={styles.card} accessible aria-modal={true} role="dialog">
+          <BrandAccentBar height={3} />
           <View style={styles.topRow}>
-            <View style={styles.iconCircle}>
-              <Ionicons
-                name={step.icon as keyof typeof Ionicons.glyphMap}
-                size={22}
-                color={COLORS.triage}
-              />
-            </View>
+            {isFirst ? (
+              <BrandLogo variant="lockup" size="sm" />
+            ) : (
+              <View style={styles.iconCircle}>
+                <Ionicons
+                  name={step.icon as keyof typeof Ionicons.glyphMap}
+                  size={22}
+                  color={COLORS.triage}
+                />
+              </View>
+            )}
             <Pressable onPress={onSkip} style={styles.skipBtn}>
               <Text style={styles.skipText}>Skip tour</Text>
             </Pressable>

@@ -18,6 +18,10 @@ export interface PlaybookTemplate {
   name: string;
   tagline: string;
   icon: string;
+  featured: boolean;
+  badge?: string;
+  setupTime: string;
+  outcome: string;
   defaultTitle: string;
   defaultLocation: string;
   defaultNotePlaceholder: string;
@@ -27,6 +31,12 @@ export interface PlaybookTemplate {
   defaultPermission: PlaybookPermission;
   shareAudience: string;
 }
+
+export const FEATURED_PLAYBOOK_IDS: readonly PlaybookId[] = [
+  'school_carpool',
+  'sports_season',
+  'sitter_night',
+] as const;
 
 export interface PlaybookConfig {
   title: string;
@@ -58,6 +68,10 @@ export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = [
     name: 'School Carpool',
     tagline: 'Mon–Fri drop-off & pick-up runs with neighbor driver spots and swap notes.',
     icon: 'car-outline',
+    featured: true,
+    badge: 'Most Popular',
+    setupTime: '30 sec',
+    outcome: 'Auto-builds Mon–Fri AM/PM runs, riders & a neighbor-only link',
     defaultTitle: 'Oak Ridge Carpool',
     defaultLocation: 'Oak Ridge Elementary',
     defaultNotePlaceholder: 'e.g., Riders: Maya (124 Oak), Leo (128 Oak) · 3 booster seats',
@@ -72,6 +86,10 @@ export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = [
     name: 'Sports Season',
     tagline: 'Tue/Thu practices & Saturday games with driver, pickup, snacks, and gear spots.',
     icon: 'football-outline',
+    featured: true,
+    badge: 'Team Favorite',
+    setupTime: '30 sec',
+    outcome: 'Builds practices, games & driver/snack spots for the whole season',
     defaultTitle: 'Youth Soccer',
     defaultLocation: 'West Park Field 2',
     defaultNotePlaceholder: 'e.g., Blue jersey for home games, bring cleats & shin guards',
@@ -86,6 +104,10 @@ export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = [
     name: 'Sitter / Grandparent Night',
     tagline: 'Dinner, evening routine, bedtime, and emergency notes — zero login needed.',
     icon: 'heart-outline',
+    featured: true,
+    badge: 'Instant Win',
+    setupTime: '20 sec',
+    outcome: 'Shares dinner, bedtime & emergency notes with zero login needed',
     defaultTitle: 'Kids Evening Routine',
     defaultLocation: 'Home',
     defaultNotePlaceholder: 'e.g., No peanuts · Bedtime 8:15pm · Pediatrician: (555) 014-2200',
@@ -100,6 +122,9 @@ export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = [
     name: 'After-School Activities',
     tagline: 'Weekly lessons (piano, dance, tutoring) plus Don’t Forget gear reminders.',
     icon: 'musical-notes-outline',
+    featured: false,
+    setupTime: '25 sec',
+    outcome: 'Weekly lessons with drop-off/pick-up spots & gear reminders',
     defaultTitle: 'Piano Lesson',
     defaultLocation: 'Community Music Studio',
     defaultNotePlaceholder: 'e.g., Pack lesson book & metronome before leaving',
@@ -114,6 +139,9 @@ export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = [
     name: 'Out-of-Town / Pet & House',
     tagline: 'Daily morning & evening pet feeding, mail, and house check-in spots.',
     icon: 'airplane-outline',
+    featured: false,
+    setupTime: '25 sec',
+    outcome: 'AM/PM pet feeding, mail & house check-ins for neighbors',
     defaultTitle: 'Trip Coverage',
     defaultLocation: 'Home',
     defaultNotePlaceholder: 'e.g., Spare key under blue pot · Dog food in pantry (1 scoop AM/PM)',
@@ -128,6 +156,9 @@ export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = [
     name: 'Sick Day / Snow Day',
     tagline: 'Instant morning & afternoon coverage blocks when school cancels or a kid is sick.',
     icon: 'snow-outline',
+    featured: false,
+    setupTime: '15 sec',
+    outcome: 'Instant AM/PM coverage shifts to split with partner or backup',
     defaultTitle: 'Home Coverage',
     defaultLocation: 'Home',
     defaultNotePlaceholder: 'e.g., Morning work call 9–11am; afternoon flexible',
@@ -142,6 +173,9 @@ export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = [
     name: 'Birthday Party / Hosting',
     tagline: 'Prep countdown, cake & drinks spots, party timeline, and cleanup helpers.',
     icon: 'gift-outline',
+    featured: false,
+    setupTime: '25 sec',
+    outcome: 'Prep countdown, cake/drinks spots, timeline & cleanup crew',
     defaultTitle: 'Birthday Party',
     defaultLocation: 'Home / Backyard',
     defaultNotePlaceholder: 'e.g., Cake pickup at Main St Bakery under Choike',
@@ -156,6 +190,9 @@ export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = [
     name: 'Meal Train / New Baby',
     tagline: '5 evening dinner drop-off slots with dietary & porch instructions.',
     icon: 'restaurant-outline',
+    featured: false,
+    setupTime: '25 sec',
+    outcome: '5 evening dinner drop-off slots with dietary & porch notes',
     defaultTitle: 'Family Meal Train',
     defaultLocation: 'Front Porch Drop-Off',
     defaultNotePlaceholder: 'e.g., Cooler on porch · Dairy-free appreciated · Text when here',
@@ -166,6 +203,21 @@ export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = [
     shareAudience: 'Friends, neighbors & school community',
   },
 ];
+
+export function getFeaturedPlaybooks(): PlaybookTemplate[] {
+  return FEATURED_PLAYBOOK_IDS.map((id) => PLAYBOOK_TEMPLATES.find((t) => t.id === id)).filter(
+    (t): t is PlaybookTemplate => Boolean(t)
+  );
+}
+
+export function getMorePlaybookIdeas(): PlaybookTemplate[] {
+  const featuredSet = new Set<PlaybookId>(FEATURED_PLAYBOOK_IDS);
+  return PLAYBOOK_TEMPLATES.filter((t) => !featuredSet.has(t.id));
+}
+
+export function getPlaybookById(id: PlaybookId): PlaybookTemplate | undefined {
+  return PLAYBOOK_TEMPLATES.find((t) => t.id === id);
+}
 
 export function buildGroupTag(templateId: PlaybookId, title: string, suffix: string): string {
   const slug = title

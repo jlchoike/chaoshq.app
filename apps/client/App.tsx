@@ -17,6 +17,7 @@ import { useHousehold } from './src/hooks/useHousehold';
 import { initGoogleAuth } from './src/services/googleAuth';
 import { COLORS } from './src/theme';
 import type { NavTab } from './src/types';
+import type { PlaybookId } from './src/services/playbooks';
 import { formatDateISO } from './src/utils/schedule';
 import { WorkspaceConfirmModal } from './src/components/WorkspaceConfirmModal';
 import { WelcomeTourModal } from './src/components/WelcomeTourModal';
@@ -28,6 +29,7 @@ import { QuickScanFab } from './src/components/QuickScanFab';
 import { PlaybookModal } from './src/components/PlaybookModal';
 import { PreviewModeOverlay } from './src/components/PreviewModeOverlay';
 import { QuickStartOverlay } from './src/components/QuickStartOverlay';
+import { BrandLogo } from './src/components/BrandLogo';
 import {
   advanceWelcomeStep,
   completeWelcome,
@@ -100,6 +102,14 @@ function AuthenticatedApp() {
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [installingApp, setInstallingApp] = useState(false);
   const [playbookModalOpen, setPlaybookModalOpen] = useState(false);
+  const [playbookInitialTemplateId, setPlaybookInitialTemplateId] = useState<PlaybookId | null>(null);
+  const [quickStartModalOpen, setQuickStartModalOpen] = useState(false);
+
+  const openPlaybooks = (templateId?: PlaybookId) => {
+    setQuickStartModalOpen(false);
+    setPlaybookInitialTemplateId(templateId ?? null);
+    setPlaybookModalOpen(true);
+  };
 
   useEffect(() => {
     persistGuideState(guideState);
@@ -233,7 +243,7 @@ function AuthenticatedApp() {
     styleEl.textContent = `
       @media print {
         body { background: #ffffff !important; }
-        #top-header, #mobile-nav, #preview-banner, #preview-overlay, #install-banner, #offline-banner, #quick-scan-fab, #quick-start-overlay, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #screen-guide-overlay, #toast-bar {
+        #top-header, #mobile-nav, #preview-banner, #preview-overlay, #install-banner, #offline-banner, #quick-scan-fab, #quick-start-overlay, #quick-start-modal, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #screen-guide-overlay, #toast-bar {
           display: none !important;
         }
       }
@@ -301,22 +311,19 @@ function AuthenticatedApp() {
       <View style={styles.topHeader} nativeID="top-header">
         <View style={styles.headerInner}>
           <View style={styles.brandLockup}>
-            <View style={styles.brandMark}>
-              <Text style={styles.brandMarkText}>C</Text>
-            </View>
-            <View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={styles.brandTitle}>ChaosHQ</Text>
-                {household.authReady && !household.user && (
+            <BrandLogo
+              size={isDesktop ? 'md' : 'sm'}
+              tagline={isDesktop ? 'Family schedule, minus the chaos' : undefined}
+              badge={
+                household.authReady && !household.user ? (
                   <View style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 }}>
                     <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400E', letterSpacing: 0.4 }}>
                       PREVIEW
                     </Text>
                   </View>
-                )}
-              </View>
-              {isDesktop && <Text style={styles.brandTag}>Family schedule, minus the chaos</Text>}
-            </View>
+                ) : undefined
+              }
+            />
           </View>
 
           {isDesktop && (
@@ -359,6 +366,15 @@ function AuthenticatedApp() {
                 {isDesktop && <Text style={styles.installHeaderBtnText}>Install</Text>}
               </Pressable>
             )}
+
+            <Pressable
+              style={styles.quickStartHeaderBtn}
+              onPress={() => setQuickStartModalOpen(true)}
+              accessibilityLabel="Open Quick Start and Playbooks guide"
+            >
+              <Ionicons name="rocket-outline" size={15} color={COLORS.primary} />
+              {isDesktop && <Text style={styles.quickStartHeaderBtnText}>Quick Start</Text>}
+            </Pressable>
 
             <Pressable
               style={styles.guideBtn}
@@ -434,7 +450,7 @@ function AuthenticatedApp() {
               <Text style={{ fontWeight: '700' }}>Welcome, {household.user.displayName?.split(' ')[0] || 'there'}!</Text> Your family calendar is clear and ready for real plans. Start a Playbook or pull in Google Calendar from your Inbox.
             </Text>
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              <Pressable style={styles.primaryBtn} onPress={() => setPlaybookModalOpen(true)}>
+              <Pressable style={styles.primaryBtn} onPress={() => openPlaybooks()}>
                 <Ionicons name="sparkles-outline" size={14} color="#FFFFFF" />
                 <Text style={styles.primaryBtnText}>Start a Playbook</Text>
               </Pressable>
@@ -467,8 +483,10 @@ function AuthenticatedApp() {
           visible={shouldShowQuickStart(guideState, activeTab)}
           isSignedIn={Boolean(household.user)}
           installMode={installMode}
-          onOpenPlaybooks={() => setPlaybookModalOpen(true)}
+          onOpenPlaybooks={() => openPlaybooks()}
+          onKickstartPlaybook={(templateId) => openPlaybooks(templateId)}
           onJumpToInbox={() => setActiveTab('triage')}
+          onJumpToPaper={() => setActiveTab('paper')}
           onJumpToSharing={() => setActiveTab('reminders')}
           onOpenInstall={() => setInstallModalOpen(true)}
           onSignIn={household.signIn}
@@ -506,7 +524,7 @@ function AuthenticatedApp() {
             onClearAllTasks={household.clearAllTasks}
             onPushEventToCalendar={household.requestPushEventToCalendar}
             onPushTaskToGoogleTasks={household.requestPushTaskToGoogleTasks}
-            onOpenPlaybooks={() => setPlaybookModalOpen(true)}
+            onOpenPlaybooks={() => openPlaybooks()}
             onToast={showToast}
           />
         )}
@@ -588,11 +606,51 @@ function AuthenticatedApp() {
         visible={playbookModalOpen}
         user={household.user}
         defaultStartDate={selectedDate}
+        initialTemplateId={playbookInitialTemplateId}
         showGuide={shouldShowPlaybookGuide(guideState)}
         onDismissGuide={() => setGuideState((cur) => dismissPlaybookGuide(cur))}
-        onClose={() => setPlaybookModalOpen(false)}
+        onClose={() => {
+          setPlaybookModalOpen(false);
+          setPlaybookInitialTemplateId(null);
+        }}
         onToast={showToast}
         onLaunchPlaybook={household.launchPlaybook}
+      />
+
+      <QuickStartOverlay
+        visible={quickStartModalOpen}
+        asModal
+        isSignedIn={Boolean(household.user)}
+        installMode={installMode}
+        onOpenPlaybooks={() => openPlaybooks()}
+        onKickstartPlaybook={(templateId) => openPlaybooks(templateId)}
+        onJumpToInbox={() => {
+          setQuickStartModalOpen(false);
+          setActiveTab('triage');
+        }}
+        onJumpToPaper={() => {
+          setQuickStartModalOpen(false);
+          setActiveTab('paper');
+        }}
+        onJumpToSharing={() => {
+          setQuickStartModalOpen(false);
+          setActiveTab('reminders');
+        }}
+        onOpenInstall={() => {
+          setQuickStartModalOpen(false);
+          setInstallModalOpen(true);
+        }}
+        onSignIn={() => {
+          setQuickStartModalOpen(false);
+          void household.signIn();
+        }}
+        onOpenDemoShare={() => {
+          setQuickStartModalOpen(false);
+          if (Platform.OS === 'web' && typeof window !== 'undefined') {
+            window.location.href = '/share/demo';
+          }
+        }}
+        onDismiss={() => setQuickStartModalOpen(false)}
       />
 
       <PreviewModeOverlay
@@ -645,7 +703,7 @@ const styles = StyleSheet.create({
   },
   headerInner: {
     width: '100%',
-    maxWidth: 1160,
+    maxWidth: 1152,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
@@ -656,44 +714,46 @@ const styles = StyleSheet.create({
   brandMark: {
     width: 30,
     height: 30,
-    borderRadius: 9,
-    backgroundColor: COLORS.inkPrimary,
+    borderRadius: 10,
+    backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  brandMarkText: { color: COLORS.canvas, fontWeight: '700', fontSize: 15 },
+  brandMarkText: { color: COLORS.onPrimary, fontWeight: '700', fontSize: 15 },
   brandTitle: { fontSize: 18, fontWeight: '700', color: COLORS.inkPrimary, letterSpacing: -0.4 },
   brandTag: { fontSize: 11, color: COLORS.inkMuted },
   desktopNav: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.subtle,
+    backgroundColor: COLORS.surfaceLow,
     padding: 4,
-    borderRadius: 12,
+    borderRadius: 9999,
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
   },
-  navPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 9 },
+  navPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 9999 },
   navPillActive: { backgroundColor: COLORS.surface },
-  navPillText: { fontSize: 13, fontWeight: '500', color: COLORS.inkSecondary },
-  navPillTextActive: { color: COLORS.inkPrimary, fontWeight: '700' },
-  badge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 999, backgroundColor: COLORS.triage, alignItems: 'center', justifyContent: 'center' },
+  navPillText: { fontSize: 13, fontWeight: '600', color: COLORS.inkSecondary },
+  navPillTextActive: { color: COLORS.primary, fontWeight: '700' },
+  badge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9999, backgroundColor: COLORS.triage, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  installHeaderBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.sageBg, borderWidth: 1, borderColor: COLORS.sageBorder, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
+  installHeaderBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.sageBg, borderWidth: 1, borderColor: COLORS.sageBorder, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
   installHeaderBtnText: { color: COLORS.sage, fontSize: 12, fontWeight: '700' },
-  guideBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.subtle, borderWidth: 1, borderColor: COLORS.borderSubtle, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
+  quickStartHeaderBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.surfaceLow, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
+  quickStartHeaderBtnText: { color: COLORS.primary, fontSize: 12, fontWeight: '700' },
+  guideBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
   guideBtnText: { color: COLORS.inkSecondary, fontSize: 12, fontWeight: '600' },
-  primaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.inkPrimary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
-  secondaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 8 },
+  primaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.primary, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 10 },
+  primaryBtnText: { color: COLORS.onPrimary, fontSize: 13, fontWeight: '700' },
+  secondaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 10 },
   secondaryBtnText: { color: COLORS.inkPrimary, fontSize: 13, fontWeight: '600' },
-  triageBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.triage, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
-  mainContainer: { width: '100%', maxWidth: 1160, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 18, paddingBottom: 36, gap: 14 },
-  previewBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderStrong, borderRadius: 12, padding: 12 },
+  triageBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.triage, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  mainContainer: { width: '100%', maxWidth: 1152, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 20, paddingBottom: 36, gap: 16 },
+  previewBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.surfaceLow, borderWidth: 1, borderColor: COLORS.borderStrong, borderRadius: 16, padding: 14 },
   previewText: { flex: 1, minWidth: 220, fontSize: 13, color: COLORS.inkPrimary, lineHeight: 19 },
-  alertBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.triageBg, borderWidth: 1, borderColor: COLORS.triageBorder, borderRadius: 12, padding: 12 },
+  alertBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.triageBg, borderWidth: 1, borderColor: COLORS.triageBorder, borderRadius: 16, padding: 14 },
   alertText: { flex: 1, minWidth: 220, fontSize: 13, color: '#7C2D12' },
   mobileNav: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.97)', borderTopWidth: 1, borderTopColor: COLORS.borderSubtle, paddingVertical: 6 },
   mobileNavBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 4 },

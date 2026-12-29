@@ -12,11 +12,15 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { User } from 'firebase/auth';
-import { COLORS } from '../theme';
+import { COLORS, FONTS, RADII } from '../theme';
+import { BrandAccentBar } from './BrandLogo';
 import {
   generatePlaybookPlan,
-  PLAYBOOK_TEMPLATES,
+  getFeaturedPlaybooks,
+  getMorePlaybookIdeas,
+  getPlaybookById,
   type GeneratedPlaybookPlan,
+  type PlaybookId,
   type PlaybookTemplate,
 } from '../services/playbooks';
 import { openNativeUri, openSmsComposer, shareOrCopyText } from '../utils/pwa';
@@ -45,6 +49,7 @@ interface PlaybookModalProps {
   visible: boolean;
   user: User | null;
   defaultStartDate: string;
+  initialTemplateId?: PlaybookId | null;
   showGuide: boolean;
   onDismissGuide: () => void;
   onClose: () => void;
@@ -70,8 +75,9 @@ function buildQuickSmsText(label: string, shareUrl: string, personalNote?: strin
 
 /**
  * Family Playbooks gallery, creation wizard, and Edit & Invite manager:
- * - Tab 1 ("New Playbook"): Pick from 8 templates, customize runs/riders, and
- *   optionally invite neighbors by email right during creation.
+ * - Tab 1 ("New Playbook"): Highlights the Top 3 Playbooks upfront, hides the
+ *   other 5 under "More ideas to organize around" with 1-tap kickstart, and
+ *   supports opening directly into a chosen template via initialTemplateId.
  * - Tab 2 ("My Playbooks"): Edit active playbooks, extend schedules by +2 weeks,
  *   track invited emails, and send new Email or SMS invitations anytime.
  */
@@ -79,6 +85,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   visible,
   user,
   defaultStartDate,
+  initialTemplateId,
   showGuide,
   onDismissGuide,
   onClose,
@@ -87,6 +94,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
 }) => {
   const [modalTab, setModalTab] = useState<'new' | 'manage'>('new');
   const [selected, setSelected] = useState<PlaybookTemplate | null>(null);
+  const [showMoreIdeas, setShowMoreIdeas] = useState(false);
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState('');
   const [startDate, setStartDate] = useState(defaultStartDate);
@@ -114,6 +122,9 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   const [editNoteText, setEditNoteText] = useState('');
   const [editInviteResult, setEditInviteResult] = useState<InviteResult | null>(null);
   const [extendingToken, setExtendingToken] = useState<string | null>(null);
+
+  const featuredPlaybooks = useMemo(() => getFeaturedPlaybooks(), []);
+  const morePlaybookIdeas = useMemo(() => getMorePlaybookIdeas(), []);
 
   const parseRiderNames = (raw: string): string[] =>
     raw
@@ -195,9 +206,17 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
       setCreatedShareToken(null);
       setInviteResult(null);
       setEditInviteResult(null);
+      setShowMoreIdeas(false);
+      if (initialTemplateId) {
+        const tpl = getPlaybookById(initialTemplateId);
+        if (tpl) {
+          setModalTab('new');
+          chooseTemplate(tpl);
+        }
+      }
       void loadActivePlaybooks();
     }
-  }, [visible, defaultStartDate, user]);
+  }, [visible, defaultStartDate, initialTemplateId, user]);
 
   const sendInvitesForToken = async (
     token: string,
@@ -370,6 +389,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
     <Modal visible transparent animationType="fade" onRequestClose={resetAndClose}>
       <View style={styles.backdrop}>
         <View style={styles.card} accessible aria-modal={true} role="dialog">
+          <BrandAccentBar height={3} />
           <View style={styles.headerRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
               {((selected && !createdShareUrl) || editingPlaybook) && (
@@ -794,7 +814,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
               )}
             </ScrollView>
           ) : !selected ? (
-            <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={styles.grid}>
+            <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={styles.grid}>
               {showGuide && (
                 <View style={styles.guideBox}>
                   <View style={styles.guideHeader}>
@@ -808,7 +828,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                   </View>
                   <View style={styles.guideStepsRow}>
                     <Text style={styles.guideStepText}>
-                      <Text style={{ fontWeight: '700' }}>1. Pick a routine</Text> (Carpool, Sports, Sitter, Meal Train)
+                      <Text style={{ fontWeight: '700' }}>1. Start with a top routine</Text> — Carpool, Sports Season, or Sitter Night
                     </Text>
                     <Text style={styles.guideStepText}>
                       <Text style={{ fontWeight: '700' }}>2. Auto-build runs</Text> with Who's On It? spots ready to claim
@@ -819,29 +839,101 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                   </View>
                 </View>
               )}
-              <Text style={styles.subtitle}>
-                Pick a routine below to generate recurring plans, Who's On It? helper spots, and email/text invites in one tap.
-              </Text>
-              {PLAYBOOK_TEMPLATES.map((tpl) => (
+
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionKicker}>TOP 3 TO START WITH</Text>
+                <Text style={styles.sectionHint}>30-second setup</Text>
+              </View>
+
+              {featuredPlaybooks.map((tpl) => (
                 <Pressable
                   key={tpl.id}
-                  style={styles.tplCard}
+                  style={styles.featuredCard}
                   onPress={() => chooseTemplate(tpl)}
                 >
                   <View style={styles.tplIcon}>
                     <Ionicons
                       name={tpl.icon as keyof typeof Ionicons.glyphMap}
-                      size={18}
-                      color={COLORS.triage}
+                      size={19}
+                      color={COLORS.primary}
                     />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.tplName}>{tpl.name}</Text>
-                    <Text style={styles.tplTagline}>{tpl.tagline}</Text>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={styles.tplTitleRow}>
+                      <Text style={styles.tplName}>{tpl.name}</Text>
+                      {tpl.badge ? (
+                        <View style={styles.featuredBadge}>
+                          <Text style={styles.featuredBadgeText}>{tpl.badge}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={styles.tplTagline}>{tpl.outcome}</Text>
+                    <View style={styles.featuredMetaRow}>
+                      <Text style={styles.setupTimeText}>{tpl.setupTime} setup</Text>
+                      <Text style={styles.kickstartCta}>Kickstart →</Text>
+                    </View>
                   </View>
-                  <Ionicons name="chevron-forward" size={16} color={COLORS.inkMuted} />
                 </Pressable>
               ))}
+
+              <Pressable
+                style={styles.moreIdeasToggle}
+                onPress={() => setShowMoreIdeas((cur) => !cur)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showMoreIdeas }}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="bulb-outline" size={15} color={COLORS.amber} />
+                    <Text style={styles.moreIdeasTitle}>
+                      More ideas to organize around ({morePlaybookIdeas.length})
+                    </Text>
+                  </View>
+                  {!showMoreIdeas && (
+                    <Text style={styles.moreIdeasPreview} numberOfLines={1}>
+                      {morePlaybookIdeas.map((t) => t.name).join(' · ')}
+                    </Text>
+                  )}
+                </View>
+                <View style={styles.moreIdeasChevron}>
+                  <Text style={styles.moreIdeasChevronText}>
+                    {showMoreIdeas ? 'Hide' : 'Explore'}
+                  </Text>
+                  <Ionicons
+                    name={showMoreIdeas ? 'chevron-up' : 'chevron-down'}
+                    size={15}
+                    color={COLORS.inkSecondary}
+                  />
+                </View>
+              </Pressable>
+
+              {showMoreIdeas && (
+                <View style={styles.moreIdeasList}>
+                  {morePlaybookIdeas.map((tpl) => (
+                    <Pressable
+                      key={tpl.id}
+                      style={styles.ideaCard}
+                      onPress={() => chooseTemplate(tpl)}
+                    >
+                      <View style={styles.ideaIcon}>
+                        <Ionicons
+                          name={tpl.icon as keyof typeof Ionicons.glyphMap}
+                          size={16}
+                          color={COLORS.inkPrimary}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.ideaName}>{tpl.name}</Text>
+                        <Text style={styles.ideaTagline}>{tpl.outcome}</Text>
+                      </View>
+                      <View style={styles.ideaKickstartPill}>
+                        <Text style={styles.ideaKickstartText}>Start</Text>
+                        <Ionicons name="arrow-forward" size={12} color={COLORS.triage} />
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
             </ScrollView>
           ) : (
             <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={{ gap: 10 }}>
@@ -1020,7 +1112,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(28,25,23,0.52)',
+    backgroundColor: 'rgba(11,28,48,0.48)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16,
@@ -1029,16 +1121,16 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 540,
     backgroundColor: COLORS.surface,
-    borderRadius: 18,
+    borderRadius: RADII.card,
     padding: 20,
     gap: 10,
   },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   backBtn: { padding: 4 },
   closeBtn: { padding: 4 },
-  kicker: { fontSize: 11, fontWeight: '700', color: COLORS.triage, textTransform: 'uppercase', letterSpacing: 0.5 },
-  title: { fontSize: 20, fontWeight: '700', color: COLORS.inkPrimary, letterSpacing: -0.3 },
-  subtitle: { fontSize: 13, color: COLORS.inkSecondary, lineHeight: 19 },
+  kicker: { fontFamily: FONTS.body, fontSize: 11, fontWeight: '700', color: COLORS.primary, textTransform: 'uppercase', letterSpacing: 0.5 },
+  title: { fontFamily: FONTS.display, fontSize: 22, fontWeight: '700', color: COLORS.inkPrimary, letterSpacing: -0.2 },
+  subtitle: { fontFamily: FONTS.body, fontSize: 13, color: COLORS.inkSecondary, lineHeight: 19 },
   grid: { gap: 8, paddingBottom: 8 },
   tplCard: {
     flexDirection: 'row',
@@ -1047,29 +1139,30 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.canvas,
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
-    borderRadius: 12,
+    borderRadius: RADII.card,
     padding: 11,
   },
   tplIcon: {
     width: 36,
     height: 36,
-    borderRadius: 10,
-    backgroundColor: COLORS.triageBg,
+    borderRadius: RADII.control,
+    backgroundColor: COLORS.surfaceLow,
     borderWidth: 1,
-    borderColor: COLORS.triageBorder,
+    borderColor: COLORS.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tplName: { fontSize: 14, fontWeight: '700', color: COLORS.inkPrimary },
-  tplTagline: { fontSize: 12, color: COLORS.inkSecondary, marginTop: 2, lineHeight: 17 },
-  label: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary },
+  tplName: { fontFamily: FONTS.body, fontSize: 14, fontWeight: '700', color: COLORS.inkPrimary },
+  tplTagline: { fontFamily: FONTS.body, fontSize: 12, color: COLORS.inkSecondary, marginTop: 2, lineHeight: 17 },
+  label: { fontFamily: FONTS.body, fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary },
   input: {
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
     backgroundColor: COLORS.canvas,
-    borderRadius: 9,
+    borderRadius: RADII.control,
     paddingHorizontal: 11,
     paddingVertical: 8,
+    fontFamily: FONTS.body,
     fontSize: 13,
     color: COLORS.inkPrimary,
   },
@@ -1109,10 +1202,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: COLORS.inkPrimary,
+    backgroundColor: COLORS.primary,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 9,
+    borderRadius: RADII.control,
   },
   sageBtn: {
     flexDirection: 'row',
@@ -1121,37 +1214,183 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.sage,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 9,
+    borderRadius: RADII.control,
   },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  primaryBtnText: { color: COLORS.onPrimary, fontSize: 13, fontWeight: '700', fontFamily: FONTS.body },
   secondaryBtn: {
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
     backgroundColor: COLORS.surface,
     paddingHorizontal: 13,
     paddingVertical: 9,
-    borderRadius: 9,
+    borderRadius: RADII.control,
   },
-  secondaryBtnText: { color: COLORS.inkPrimary, fontSize: 13, fontWeight: '600' },
+  secondaryBtnText: { color: COLORS.inkPrimary, fontSize: 13, fontWeight: '600', fontFamily: FONTS.body },
   guideBox: {
-    backgroundColor: COLORS.slateBg,
+    backgroundColor: COLORS.surfaceLow,
     borderWidth: 1,
-    borderColor: COLORS.slateBorder,
-    borderRadius: 12,
+    borderColor: COLORS.borderStrong,
+    borderRadius: RADII.card,
     padding: 12,
     gap: 8,
   },
   guideHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  guideTitle: { fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary },
+  guideTitle: { fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary, fontFamily: FONTS.body },
   guideDismiss: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.slateBorder,
+    borderColor: COLORS.borderStrong,
     paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 999,
+    borderRadius: RADII.full,
   },
-  guideDismissText: { fontSize: 11, fontWeight: '700', color: COLORS.slate },
+  guideDismissText: { fontSize: 11, fontWeight: '700', color: COLORS.primary },
   guideStepsRow: { gap: 4 },
-  guideStepText: { fontSize: 12, color: COLORS.inkSecondary, lineHeight: 17 },
+  guideStepText: { fontSize: 12, color: COLORS.inkSecondary, lineHeight: 17, fontFamily: FONTS.body },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  sectionKicker: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+    letterSpacing: 0.5,
+  },
+  sectionHint: {
+    fontFamily: FONTS.mono,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  featuredCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 11,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    borderRadius: RADII.card,
+    padding: 13,
+  },
+  tplTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  featuredBadge: {
+    backgroundColor: COLORS.triageBg,
+    borderWidth: 1,
+    borderColor: COLORS.triageBorder,
+    borderRadius: RADII.full,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+  },
+  featuredBadgeText: {
+    fontFamily: FONTS.body,
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.triage,
+  },
+  featuredMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 5,
+  },
+  setupTimeText: {
+    fontFamily: FONTS.mono,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  kickstartCta: {
+    fontFamily: FONTS.body,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  moreIdeasToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    borderRadius: RADII.control,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginTop: 4,
+  },
+  moreIdeasTitle: {
+    fontFamily: FONTS.body,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  moreIdeasPreview: {
+    fontFamily: FONTS.body,
+    fontSize: 11.5,
+    color: COLORS.inkSecondary,
+  },
+  moreIdeasChevron: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    borderRadius: RADII.full,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  moreIdeasChevronText: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  moreIdeasList: {
+    gap: 7,
+  },
+  ideaCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: RADII.control,
+    padding: 10,
+  },
+  ideaIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: RADII.sm,
+    backgroundColor: COLORS.surfaceLow,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ideaName: { fontFamily: FONTS.body, fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary },
+  ideaTagline: { fontFamily: FONTS.body, fontSize: 11.5, color: COLORS.inkSecondary, marginTop: 1, lineHeight: 16 },
+  ideaKickstartPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: RADII.full,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  ideaKickstartText: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
 });

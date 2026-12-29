@@ -1,9 +1,42 @@
 import { describe, expect, it } from 'bun:test';
-import { generatePlaybookPlan, PLAYBOOK_TEMPLATES } from './playbooks';
+import {
+  FEATURED_PLAYBOOK_IDS,
+  generatePlaybookPlan,
+  getFeaturedPlaybooks,
+  getMorePlaybookIdeas,
+  getPlaybookById,
+  PLAYBOOK_TEMPLATES,
+} from './playbooks';
 
 describe('Family Playbooks engine', () => {
   it('defines all 8 family playbook templates', () => {
     expect(PLAYBOOK_TEMPLATES.length).toBe(8);
+  });
+
+  it('curates the top 3 featured playbooks and partitions the remaining 5 as ideas', () => {
+    const featured = getFeaturedPlaybooks();
+    const ideas = getMorePlaybookIdeas();
+
+    expect(FEATURED_PLAYBOOK_IDS).toEqual(['school_carpool', 'sports_season', 'sitter_night']);
+    expect(featured.map((t) => t.id)).toEqual(['school_carpool', 'sports_season', 'sitter_night']);
+    expect(ideas.length).toBe(5);
+    expect(featured.length + ideas.length).toBe(PLAYBOOK_TEMPLATES.length);
+
+    for (const tpl of featured) {
+      expect(tpl.featured).toBe(true);
+      expect(tpl.badge?.length).toBeGreaterThan(0);
+      expect(tpl.setupTime.length).toBeGreaterThan(0);
+      expect(tpl.outcome.length).toBeGreaterThan(0);
+      expect(getPlaybookById(tpl.id)?.id).toBe(tpl.id);
+    }
+
+    const featuredIds = new Set(featured.map((t) => t.id));
+    for (const idea of ideas) {
+      expect(featuredIds.has(idea.id)).toBe(false);
+      expect(idea.featured).toBe(false);
+      expect(idea.outcome.length).toBeGreaterThan(0);
+      expect(getPlaybookById(idea.id)?.id).toBe(idea.id);
+    }
   });
 
   it('generates Mon-Fri drop-off and pick-up runs for School Carpool with scoped groupTag', () => {
