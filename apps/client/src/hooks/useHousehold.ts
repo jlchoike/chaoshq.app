@@ -335,6 +335,49 @@ export function useHousehold(
       onToast('Sent to your Inbox for review.');
     },
 
+    ingestPhoto: async (params: {
+      imageBase64: string;
+      mimeType: string;
+      fileName: string;
+      sourceType: TriageSourceType;
+      hintMonth?: string;
+      rawNote?: string;
+    }) => {
+      const u = await ensureSignedIn();
+      if (!u) return;
+      const idToken = await u.getIdToken();
+      const res = await householdStore.queuePhotoIntake({
+        uid: u.uid,
+        idToken,
+        imageBase64: params.imageBase64,
+        mimeType: params.mimeType,
+        fileName: params.fileName,
+        sourceType: params.sourceType,
+        hintMonth: params.hintMonth,
+        rawNote: params.rawNote,
+        fallbackDate: selectedDate,
+      });
+      if (res.count > 0) {
+        onQueuedTriage();
+      }
+      if (res.warning) {
+        onToast(res.warning);
+      } else if (res.count > 0) {
+        onToast(`Found ${res.count} ${res.count === 1 ? 'plan' : 'plans'} from your photo — review in Inbox.`);
+      } else {
+        onToast('No calendar dates were found in that photo.');
+      }
+    },
+
+    approveAllPendingDiffs: async (pendingDiffs: TriageDiff[]) => {
+      const u = await ensureSignedIn();
+      if (!u) return;
+      const count = await householdStore.approveAllPendingDiffs({ uid: u.uid, diffs: pendingDiffs });
+      if (count > 0) {
+        onToast(`Added ${count} ${count === 1 ? 'plan' : 'plans'} to your family calendar.`);
+      }
+    },
+
     resolveDiff: async (
       diff: TriageDiff,
       resolution: 'approved' | 'merged' | 'dismissed',

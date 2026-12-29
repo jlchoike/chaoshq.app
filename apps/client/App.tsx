@@ -301,6 +301,8 @@ export default function App() {
             onPullGoogleCalendar={household.pullFromGoogleCalendar}
             onPullGoogleTasks={household.pullFromGoogleTasks}
             onIngestRaw={household.ingestRaw}
+            onIngestPhoto={household.ingestPhoto}
+            onApproveAllPending={household.approveAllPendingDiffs}
             onResolveDiff={household.resolveDiff}
           />
         )}
@@ -310,6 +312,7 @@ export default function App() {
             selectedDate={selectedDate}
             events={household.events}
             onIngestPaperNote={household.ingestRaw}
+            onIngestPaperPhoto={household.ingestPhoto}
           />
         )}
 

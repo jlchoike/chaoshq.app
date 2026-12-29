@@ -26,6 +26,7 @@ type Server struct {
 	AuthClient TokenVerifier
 	Store      store.HouseholdStore
 	SyncEngine synceng.Engine
+	Vision     intake.VisionConfig
 	Timezone   string
 	DistDir    string
 	Now        func() time.Time
@@ -47,6 +48,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/triage/{id}/resolve", s.handleTriageResolve)
 	mux.HandleFunc("POST /v1/intake", s.handleIntakeSubmit)
 	mux.HandleFunc("POST /v1/intake/parse", s.handleIntakeParse)
+	mux.HandleFunc("POST /v1/intake/parse-photo", s.handleIntakeParsePhoto)
 	mux.HandleFunc("GET /v1/reminders/preferences", s.handleGetReminderPrefs)
 	mux.HandleFunc("PUT /v1/reminders/preferences", s.handlePutReminderPrefs)
 	mux.HandleFunc("GET /v1/reminders/pending", s.handleRemindersPending)
@@ -261,6 +263,50 @@ func (s *Server) handleIntakeParse(w http.ResponseWriter, r *http.Request) {
 	sourceType := normalizeChannelToSourceType(body.SourceType)
 	parsed := intake.ParseRawIntakeAt(body.RawInput, sourceType, s.Timezone, s.now())
 	writeJSON(w, http.StatusOK, map[string]any{"parsed": parsed})
+}
+
+func (s *Server) handleIntakeParsePhoto(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ImageBase64 string `json:"imageBase64"`
+		MimeType    string `json:"mimeType"`
+		FileName    string `json:"fileName"`
+		SourceType  string `json:"sourceType"`
+		HintMonth   string `json:"hintMonth"`
+		RawNote     string `json:"rawNote"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 12<<20)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid or oversized photo payload"})
+		return
+	}
+	if strings.TrimSpace(body.ImageBase64) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "imageBase64 is required"})
+		return
+	}
+	if r.Header.Get("Authorization") != "" && s.AuthClient != nil {
+		header := r.Header.Get("Authorization")
+		rawTok := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
+		if _, err := s.AuthClient.VerifyIDToken(r.Context(), rawTok); err != nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid auth token"})
+			return
+		}
+	}
+
+	sourceType := normalizeChannelToSourceType(body.SourceType)
+	result := intake.ParsePhotoWithGemini(
+		r.Context(),
+		s.Vision,
+		intake.PhotoParseRequest{
+			ImageBase64: body.ImageBase64,
+			MimeType:    body.MimeType,
+			FileName:    body.FileName,
+			SourceType:  sourceType,
+			HintMonth:   body.HintMonth,
+			RawNote:     body.RawNote,
+			Timezone:    s.Timezone,
+		},
+		s.now(),
+	)
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (s *Server) handleGetReminderPrefs(w http.ResponseWriter, r *http.Request) {

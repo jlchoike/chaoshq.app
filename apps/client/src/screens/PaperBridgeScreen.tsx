@@ -4,19 +4,30 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../theme';
 import type { HouseholdEvent, TriageSourceType } from '../types';
 import { addDays, formatReadableDate, formatShortWeekday, formatTime12h, getWeekStart } from '../utils/schedule';
+import { preparePhotoForUpload, type PreparedPhoto } from '../utils/imageUpload';
 
 interface PaperBridgeScreenProps {
   selectedDate: string;
   events: HouseholdEvent[];
   onIngestPaperNote: (rawInput: string, sourceType: TriageSourceType) => Promise<void>;
+  onIngestPaperPhoto: (params: {
+    imageBase64: string;
+    mimeType: string;
+    fileName: string;
+    sourceType: TriageSourceType;
+    hintMonth?: string;
+    rawNote?: string;
+  }) => Promise<void>;
 }
 
 export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
   selectedDate,
   events,
   onIngestPaperNote,
+  onIngestPaperPhoto,
 }) => {
   const [counterNote, setCounterNote] = useState('');
+  const [preparedPhoto, setPreparedPhoto] = useState<PreparedPhoto | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const weekDates = useMemo(() => {
@@ -31,7 +42,26 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
   };
 
   const handleSubmit = async () => {
-    if (!counterNote.trim() || submitting) return;
+    if (submitting) return;
+    if (preparedPhoto) {
+      setSubmitting(true);
+      try {
+        await onIngestPaperPhoto({
+          imageBase64: preparedPhoto.base64,
+          mimeType: preparedPhoto.mimeType,
+          fileName: preparedPhoto.fileName,
+          sourceType: 'paper_snapshot',
+          rawNote: counterNote.trim() || undefined,
+        });
+        setPreparedPhoto(null);
+        setCounterNote('');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (!counterNote.trim()) return;
     setSubmitting(true);
     try {
       await onIngestPaperNote(counterNote.trim(), 'paper_snapshot');
@@ -130,11 +160,32 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
       <View style={styles.card} nativeID="paper-no-print-intake">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
           <Ionicons name="camera-outline" size={17} color={COLORS.triage} />
-          <Text style={styles.cardTitle}>Add Handwritten Notes</Text>
+          <Text style={styles.cardTitle}>Add Handwritten Notes or Snap a Photo</Text>
         </View>
         <Text style={styles.pageSubtitle}>
-          Type any scribbles or changes from your printed sheet — they'll land in your Inbox to confirm.
+          Snap a photo of your marked-up fridge sheet or wall calendar, or type scribbles below — everything lands in your Inbox to confirm.
         </Text>
+        {Platform.OS === 'web' && (
+          <View style={{ marginTop: 10, gap: 6 }}>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  const ready = await preparePhotoForUpload(file);
+                  setPreparedPhoto(ready);
+                }
+              }}
+              style={{ fontSize: 13 }}
+            />
+            {preparedPhoto && (
+              <Text style={{ fontSize: 12, color: COLORS.inkSecondary }}>
+                Photo ready: {preparedPhoto.fileName}
+              </Text>
+            )}
+          </View>
+        )}
         <TextInput
           style={[styles.input, { minHeight: 84, textAlignVertical: 'top', marginTop: 10 }]}
           value={counterNote}
@@ -148,9 +199,15 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
           onPress={handleSubmit}
           disabled={submitting}
         >
-          <Ionicons name="send-outline" size={15} color="#FFFFFF" />
+          <Ionicons name={preparedPhoto ? 'camera-outline' : 'send-outline'} size={15} color="#FFFFFF" />
           <Text style={styles.triageBtnText}>
-            {submitting ? 'Sending to Inbox...' : 'Send Note to Inbox'}
+            {submitting
+              ? preparedPhoto
+                ? 'Reading photo...'
+                : 'Sending to Inbox...'
+              : preparedPhoto
+              ? 'Scan Photo to Inbox'
+              : 'Send Note to Inbox'}
           </Text>
         </Pressable>
       </View>

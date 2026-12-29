@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -12,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../theme';
 import type { HouseholdEvent, TriageDiff, TriageSourceType, TriageStatus } from '../types';
 import { formatReadableDate, formatTime12h } from '../utils/schedule';
+import { preparePhotoForUpload, type PreparedPhoto } from '../utils/imageUpload';
 import { GoogleAuthorizeButton } from '../components/GoogleAuthorizeButton';
 
 interface TriageScreenProps {
@@ -23,6 +25,15 @@ interface TriageScreenProps {
   onPullGoogleCalendar: () => Promise<void>;
   onPullGoogleTasks: () => Promise<void>;
   onIngestRaw: (rawInput: string, sourceType: TriageSourceType) => Promise<void>;
+  onIngestPhoto: (params: {
+    imageBase64: string;
+    mimeType: string;
+    fileName: string;
+    sourceType: TriageSourceType;
+    hintMonth?: string;
+    rawNote?: string;
+  }) => Promise<void>;
+  onApproveAllPending: (pendingDiffs: TriageDiff[]) => Promise<void>;
   onResolveDiff: (
     diff: TriageDiff,
     resolution: 'approved' | 'merged' | 'dismissed',
@@ -32,14 +43,14 @@ interface TriageScreenProps {
 
 const SOURCES: { id: TriageSourceType; label: string }[] = [
   { id: 'sms', label: 'Text Message' },
-  { id: 'flyer', label: 'Photo / Flyer' },
+  { id: 'flyer', label: 'Photo / Calendar' },
   { id: 'ics', label: 'Calendar Feed' },
   { id: 'paper_snapshot', label: 'Fridge Sheet' },
 ];
 
 const SOURCE_DISPLAY: Record<TriageSourceType, string> = {
   sms: 'From text',
-  flyer: 'From flyer',
+  flyer: 'From photo',
   ics: 'From calendar',
   paper_snapshot: 'From fridge sheet',
 };
@@ -60,6 +71,8 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
   onPullGoogleCalendar,
   onPullGoogleTasks,
   onIngestRaw,
+  onIngestPhoto,
+  onApproveAllPending,
   onResolveDiff,
 }) => {
   const { width } = useWindowDimensions();
@@ -67,8 +80,10 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
 
   const [sourceType, setSourceType] = useState<TriageSourceType>('sms');
   const [rawInput, setRawInput] = useState('');
-  const [attachedFileName, setAttachedFileName] = useState('');
+  const [hintMonth, setHintMonth] = useState('');
+  const [preparedPhoto, setPreparedPhoto] = useState<PreparedPhoto | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [bulkApproving, setBulkApproving] = useState(false);
   const [statusFilter, setStatusFilter] = useState<TriageStatus>('pending');
   const [mergeTargets, setMergeTargets] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -83,16 +98,49 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
   };
 
   const handleIngest = async () => {
-    const combined = rawInput.trim() || (attachedFileName ? `Photo (${attachedFileName}) — review details` : '');
-    if (!combined || submitting) return;
+    if (submitting) return;
+    if (preparedPhoto) {
+      setSubmitting(true);
+      try {
+        await onIngestPhoto({
+          imageBase64: preparedPhoto.base64,
+          mimeType: preparedPhoto.mimeType,
+          fileName: preparedPhoto.fileName,
+          sourceType,
+          hintMonth: hintMonth.trim() || undefined,
+          rawNote: rawInput.trim() || undefined,
+        });
+        setPreparedPhoto(null);
+        setHintMonth('');
+        setRawInput('');
+        setStatusFilter('pending');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    const trimmed = rawInput.trim();
+    if (!trimmed) return;
     setSubmitting(true);
     try {
-      await onIngestRaw(combined, sourceType);
+      await onIngestRaw(trimmed, sourceType);
       setRawInput('');
-      setAttachedFileName('');
       setStatusFilter('pending');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleApproveAll = async () => {
+    if (bulkApproving) return;
+    const pending = diffs.filter((d) => d.status === 'pending').map((d) => getEffectiveDiff(d));
+    if (pending.length === 0) return;
+    setBulkApproving(true);
+    try {
+      await onApproveAllPending(pending);
+    } finally {
+      setBulkApproving(false);
     }
   };
 
@@ -182,31 +230,60 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
           </View>
 
           {Platform.OS === 'web' && (sourceType === 'flyer' || sourceType === 'paper_snapshot') && (
-            <View style={{ marginTop: 10 }}>
-              <Text style={styles.fieldLabel}>Attach a flyer or fridge sheet photo (optional)</Text>
+            <View style={{ marginTop: 10, gap: 8 }}>
+              <Text style={styles.fieldLabel}>
+                Snap or upload a monthly calendar, school sheet, or flyer
+              </Text>
               <input
                 type="file"
                 accept="image/*"
-                onChange={(e) => {
+                onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (file) {
-                    setAttachedFileName(file.name);
-                    if (!rawInput.trim()) {
-                      setRawInput(`Photo attached: ${file.name} — add or check the details below.`);
-                    }
+                    const ready = await preparePhotoForUpload(file);
+                    setPreparedPhoto(ready);
                   }
                 }}
                 style={{ fontSize: 13 }}
               />
+              {preparedPhoto && (
+                <View style={styles.photoPreviewRow}>
+                  <Image source={{ uri: preparedPhoto.previewUrl }} style={styles.photoThumb} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.inkPrimary }} numberOfLines={1}>
+                      {preparedPhoto.fileName}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: COLORS.inkSecondary, marginTop: 2 }}>
+                      Ready to scan — every date on this page will land in Waiting for you to review.
+                    </Text>
+                  </View>
+                  <Pressable onPress={() => setPreparedPhoto(null)} style={styles.secondaryBtn}>
+                    <Text style={styles.secondaryBtnText}>Remove</Text>
+                  </Pressable>
+                </View>
+              )}
+              <TextInput
+                style={styles.input}
+                value={hintMonth}
+                onChangeText={setHintMonth}
+                placeholder="Month & year hint (optional, e.g. January 2027)"
+                maxLength={60}
+              />
             </View>
           )}
 
-          <Text style={styles.fieldLabel}>Paste a text, flyer, or note</Text>
+          <Text style={styles.fieldLabel}>
+            {preparedPhoto ? 'Extra note (optional)' : 'Paste a text, flyer, or note'}
+          </Text>
           <TextInput
-            style={[styles.input, { minHeight: 105, textAlignVertical: 'top' }]}
+            style={[styles.input, { minHeight: preparedPhoto ? 64 : 105, textAlignVertical: 'top' }]}
             value={rawInput}
             onChangeText={setRawInput}
-            placeholder="Paste a text, flyer, or handwritten note..."
+            placeholder={
+              preparedPhoto
+                ? 'Optional context (e.g. "Oak Ridge Elementary calendar for Maya")'
+                : 'Paste a text, flyer, or handwritten note...'
+            }
             multiline
             maxLength={2000}
           />
@@ -216,30 +293,51 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
             onPress={handleIngest}
             disabled={submitting}
           >
-            <Ionicons name="mail-unread-outline" size={16} color="#FFFFFF" />
+            <Ionicons name={preparedPhoto ? 'camera-outline' : 'mail-unread-outline'} size={16} color="#FFFFFF" />
             <Text style={styles.triageBtnText}>
-              {submitting ? 'Reading note...' : 'Send to Inbox'}
+              {submitting
+                ? preparedPhoto
+                  ? 'Reading calendar photo...'
+                  : 'Reading note...'
+                : preparedPhoto
+                ? 'Scan Photo to Inbox'
+                : 'Send to Inbox'}
             </Text>
           </Pressable>
         </View>
 
         {/* Inbox Queue */}
         <View style={[{ gap: 12 }, isWide && { flex: 1.45 }]}>
-          <View style={styles.filterTabRow}>
-            {STATUS_TABS.map((tab) => {
-              const active = statusFilter === tab.id;
-              return (
-                <Pressable
-                  key={tab.id}
-                  style={[styles.filterTab, active && styles.filterTabActive]}
-                  onPress={() => setStatusFilter(tab.id)}
-                >
-                  <Text style={[styles.filterTabText, active && styles.filterTabTextActive]}>
-                    {tab.label} ({countsByStatus[tab.id]})
-                  </Text>
-                </Pressable>
-              );
-            })}
+          <View style={styles.filterHeaderRow}>
+            <View style={styles.filterTabRow}>
+              {STATUS_TABS.map((tab) => {
+                const active = statusFilter === tab.id;
+                return (
+                  <Pressable
+                    key={tab.id}
+                    style={[styles.filterTab, active && styles.filterTabActive]}
+                    onPress={() => setStatusFilter(tab.id)}
+                  >
+                    <Text style={[styles.filterTabText, active && styles.filterTabTextActive]}>
+                      {tab.label} ({countsByStatus[tab.id]})
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {statusFilter === 'pending' && countsByStatus.pending >= 2 && (
+              <Pressable
+                style={[styles.bulkApproveBtn, bulkApproving && { opacity: 0.7 }]}
+                onPress={handleApproveAll}
+                disabled={bulkApproving}
+              >
+                <Ionicons name="checkmark-done-outline" size={15} color="#FFFFFF" />
+                <Text style={styles.btnWhiteText}>
+                  {bulkApproving ? 'Adding...' : `Add All (${countsByStatus.pending})`}
+                </Text>
+              </Pressable>
+            )}
           </View>
 
           {filteredDiffs.length === 0 ? (
@@ -594,4 +692,36 @@ const styles = StyleSheet.create({
   secondaryBtnText: { color: COLORS.inkPrimary, fontSize: 13, fontWeight: '600' },
   statusTag: { backgroundColor: COLORS.subtle, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   statusTagText: { fontSize: 11, fontWeight: '600', color: COLORS.inkSecondary, textTransform: 'capitalize' },
+  photoPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.canvas,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    borderRadius: 10,
+    padding: 8,
+  },
+  photoThumb: {
+    width: 52,
+    height: 52,
+    borderRadius: 8,
+    backgroundColor: COLORS.subtle,
+  },
+  filterHeaderRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  bulkApproveBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.sage,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
 });

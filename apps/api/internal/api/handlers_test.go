@@ -209,3 +209,34 @@ func TestIntakeParseRejectsInvalidToken(t *testing.T) {
 		t.Fatalf("status = %d, want 401", rec.Code)
 	}
 }
+
+func TestIntakeParsePhotoValidationAndFallback(t *testing.T) {
+	srv := newTestServer(fakeVerifier{uid: "u1"}, &fakeStore{}, time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC))
+
+	// Missing imageBase64 -> 400
+	badReq := httptest.NewRequest(http.MethodPost, "/v1/intake/parse-photo", bytes.NewBufferString(`{"fileName":"cal.jpg"}`))
+	badRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing imageBase64, got %d", badRec.Code)
+	}
+
+	// Valid photo payload without GEMINI_API_KEY -> 200 with graceful fallback item & warning
+	okReq := httptest.NewRequest(http.MethodPost, "/v1/intake/parse-photo", bytes.NewBufferString(`{"imageBase64":"dGVzdA==","mimeType":"image/jpeg","fileName":"january-calendar.jpg","sourceType":"flyer"}`))
+	okRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(okRec, okReq)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 fallback, got %d: %s", okRec.Code, okRec.Body.String())
+	}
+	var body struct {
+		Items      []any  `json:"items"`
+		UsedVision bool   `json:"usedVision"`
+		Warning    string `json:"warning"`
+	}
+	if err := json.Unmarshal(okRec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if body.UsedVision || len(body.Items) != 1 || body.Warning == "" {
+		t.Fatalf("unexpected fallback response: %+v", body)
+	}
+}

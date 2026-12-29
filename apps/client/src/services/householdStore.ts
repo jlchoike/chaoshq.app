@@ -231,6 +231,99 @@ export const householdStore = {
     }
   },
 
+  async queuePhotoIntake(params: {
+    uid: string;
+    idToken: string;
+    imageBase64: string;
+    mimeType: string;
+    fileName: string;
+    sourceType: TriageSourceType;
+    hintMonth?: string;
+    rawNote?: string;
+    fallbackDate: string;
+  }): Promise<{ count: number; usedVision: boolean; warning?: string }> {
+    const res = await fetch('/v1/intake/parse-photo', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${params.idToken}`,
+      },
+      body: JSON.stringify({
+        imageBase64: params.imageBase64,
+        mimeType: params.mimeType,
+        fileName: params.fileName,
+        sourceType: params.sourceType,
+        hintMonth: params.hintMonth || '',
+        rawNote: params.rawNote || '',
+      }),
+    });
+    if (!res.ok) {
+      return { count: 0, usedVision: false, warning: 'Could not upload that photo — please try again.' };
+    }
+
+    const payload = (await res.json()) as {
+      items?: Array<{
+        actionType?: string;
+        proposedTitle?: string;
+        proposedDate?: string;
+        proposedStartTime?: string;
+        proposedEndTime?: string;
+        proposedLocation?: string;
+        proposedCategory?: HouseholdEvent['category'];
+        proposedChips?: LogisticsChip[];
+        confidence?: number;
+      }>;
+      usedVision?: boolean;
+      warning?: string;
+    };
+    const items = Array.isArray(payload.items) ? payload.items : [];
+    if (items.length === 0) {
+      return {
+        count: 0,
+        usedVision: Boolean(payload.usedVision),
+        warning: payload.warning || 'No calendar dates were found in that photo.',
+      };
+    }
+
+    const now = new Date().toISOString();
+    const rawSummary = `Photo: ${params.fileName}${params.hintMonth ? ` (${params.hintMonth})` : ''}`;
+    const drafts: Omit<TriageDiff, 'id'>[] = items.map((item) => ({
+      ownerId: params.uid,
+      sourceType: params.sourceType,
+      rawInput: (params.rawNote?.trim() ? `${rawSummary} — ${params.rawNote.trim()}` : rawSummary).slice(0, 2000),
+      actionType: (item.actionType as TriageDiff['actionType']) || 'create_event',
+      status: 'pending',
+      proposedTitle: item.proposedTitle || 'New Family Plan',
+      proposedDate: item.proposedDate || params.fallbackDate,
+      proposedStartTime: item.proposedStartTime || '09:00',
+      proposedEndTime: item.proposedEndTime || '10:00',
+      proposedLocation: item.proposedLocation || '',
+      proposedCategory: item.proposedCategory || 'family',
+      proposedChips: Array.isArray(item.proposedChips) ? item.proposedChips : [],
+      targetEventId: '',
+      confidence: typeof item.confidence === 'number' ? item.confidence : 0.85,
+      createdAt: now,
+      resolvedAt: '',
+    }));
+
+    const count = await this.enqueueTriageDrafts(drafts);
+    return {
+      count,
+      usedVision: Boolean(payload.usedVision),
+      warning: payload.warning,
+    };
+  },
+
+  async approveAllPendingDiffs(params: { uid: string; diffs: TriageDiff[] }): Promise<number> {
+    const pending = params.diffs.filter((d) => d.status === 'pending');
+    let added = 0;
+    for (const diff of pending) {
+      await this.resolveTriageDiff({ uid: params.uid, diff, resolution: 'approved' });
+      added += 1;
+    }
+    return added;
+  },
+
   async resolveTriageDiff(params: {
     uid: string;
     diff: TriageDiff;

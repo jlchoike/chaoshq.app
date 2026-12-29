@@ -13,6 +13,7 @@ import (
 	firebase "firebase.google.com/go/v4"
 
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/api"
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/intake"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/store"
 	synceng "github.com/jlchoike/chaoshq.app/apps/api/internal/sync"
 )
@@ -55,8 +56,12 @@ func main() {
 
 	srv := &api.Server{
 		SyncEngine: synceng.NewDefaultEngine(),
-		Timezone:   tz,
-		DistDir:    "dist",
+		Vision: intake.VisionConfig{
+			APIKey: os.Getenv("GEMINI_API_KEY"),
+			Model:  os.Getenv("GEMINI_MODEL"),
+		},
+		Timezone: tz,
+		DistDir:  "dist",
 	}
 
 	if cfg.ProjectID != "" {
