@@ -368,9 +368,9 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
                 Email: {channels.email.configured ? 'Direct (Resend)' : 'Email App'}
               </Text>
             </View>
-            <View style={[styles.statusPill, channels.sms.configured ? styles.statusGreen : styles.statusNeutral]}>
-              <Text style={[styles.statusText, channels.sms.configured && { color: COLORS.sage }]}>
-                SMS: {channels.sms.configured ? 'Direct (Twilio)' : 'Messages App'}
+            <View style={[styles.statusPill, styles.statusGreen]}>
+              <Text style={[styles.statusText, { color: COLORS.sage }]}>
+                SMS: Native Messages
               </Text>
             </View>
           </View>

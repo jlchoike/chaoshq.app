@@ -850,15 +850,6 @@ func TestSendPlaybookInvitesMailtoFallbackAndDirectEmail(t *testing.T) {
 	}
 }
 
-type fakeSMSSender struct {
-	sentTo []string
-}
-
-func (f *fakeSMSSender) SendSMS(_ context.Context, to, _ string) error {
-	f.sentTo = append(f.sentTo, to)
-	return nil
-}
-
 type fakePushSender struct {
 	pubKey string
 	sent   []notifications.PushPayload
@@ -887,22 +878,17 @@ func TestSMSInvitesVapidPushAndChannelStatus(t *testing.T) {
 			"org-1": {OwnerID: "org-1", Endpoint: "https://fcm.googleapis.com/fcm/send/xyz", P256dh: "p1", Auth: "a1"},
 		},
 	}
-	sms := &fakeSMSSender{}
 	push := &fakePushSender{pubKey: "BTestVapidPubKey"}
 	srv := newTestServer(fakeVerifier{uid: "org-1"}, st, now)
-	srv.SMSSender = sms
 	srv.PushSender = push
 
-	// 1. Send SMS invite via Twilio adapter
+	// 1. Prepare native phone SMS invite (normalizes E.164 & returns smsUrl)
 	req := httptest.NewRequest(http.MethodPost, "/v1/share/tok-carpool/invites", bytes.NewBufferString(`{"phones":["(313) 555-0199"],"organizerName":"Jamie"}`))
 	req.Header.Set("Authorization", "Bearer good")
 	rec := httptest.NewRecorder()
 	srv.Routes().ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("+13135550199")) {
 		t.Fatalf("sms invite status = %d: %s", rec.Code, rec.Body.String())
-	}
-	if len(sms.sentTo) != 1 || sms.sentTo[0] != "+13135550199" {
-		t.Fatalf("expected SMS sent to +13135550199, got %v", sms.sentTo)
 	}
 
 	// 2. GET /v1/reminders/vapid-public-key returns configured key
@@ -922,11 +908,11 @@ func TestSMSInvitesVapidPushAndChannelStatus(t *testing.T) {
 		t.Fatalf("push-test failed: code=%d sent=%d body=%s", pRec.Code, len(push.sent), pRec.Body.String())
 	}
 
-	// 4. GET /v1/notifications/channels reports live status of push, email, and sms
+	// 4. GET /v1/notifications/channels reports live status of push, email, and native_phone_sms
 	cReq := httptest.NewRequest(http.MethodGet, "/v1/notifications/channels", nil)
 	cRec := httptest.NewRecorder()
 	srv.Routes().ServeHTTP(cRec, cReq)
-	if cRec.Code != http.StatusOK || !bytes.Contains(cRec.Body.Bytes(), []byte("web_push_vapid")) || !bytes.Contains(cRec.Body.Bytes(), []byte("twilio_direct")) {
+	if cRec.Code != http.StatusOK || !bytes.Contains(cRec.Body.Bytes(), []byte("web_push_vapid")) || !bytes.Contains(cRec.Body.Bytes(), []byte("native_phone_sms")) {
 		t.Fatalf("unexpected channels response: %d %s", cRec.Code, cRec.Body.String())
 	}
 }

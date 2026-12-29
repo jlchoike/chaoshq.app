@@ -72,13 +72,6 @@ func main() {
 			From:   os.Getenv("INVITE_FROM_EMAIL"),
 		}
 	}
-	if sid := os.Getenv("TWILIO_ACCOUNT_SID"); sid != "" && os.Getenv("TWILIO_AUTH_TOKEN") != "" && os.Getenv("TWILIO_FROM_NUMBER") != "" {
-		srv.SMSSender = &notifications.TwilioSender{
-			AccountSID: sid,
-			AuthToken:  os.Getenv("TWILIO_AUTH_TOKEN"),
-			FromNumber: os.Getenv("TWILIO_FROM_NUMBER"),
-		}
-	}
 	if vapidPub := os.Getenv("VAPID_PUBLIC_KEY"); vapidPub != "" && os.Getenv("VAPID_PRIVATE_KEY") != "" {
 		srv.PushSender = &notifications.WebPushSender{
 			VAPIDPublicKey:  vapidPub,

@@ -2,8 +2,6 @@ package notifications
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -23,33 +21,6 @@ func TestParsePhoneList(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("got[%d] = %q, want %q", i, got[i], want[i])
 		}
-	}
-}
-
-func TestTwilioSenderPostsFormWithBasicAuth(t *testing.T) {
-	var user, pass, to, from, body string
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, pass, _ = r.BasicAuth()
-		_ = r.ParseForm()
-		to = r.FormValue("To")
-		from = r.FormValue("From")
-		body = r.FormValue("Body")
-		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(`{"sid":"SM123"}`))
-	}))
-	defer ts.Close()
-
-	sender := &TwilioSender{
-		AccountSID: "AC123",
-		AuthToken:  "tok456",
-		FromNumber: "+13135550100",
-		BaseURL:    ts.URL,
-	}
-	if err := sender.SendSMS(context.Background(), "+13135550199", "Carpool link!"); err != nil {
-		t.Fatalf("SendSMS error: %v", err)
-	}
-	if user != "AC123" || pass != "tok456" || to != "+13135550199" || from != "+13135550100" || body != "Carpool link!" {
-		t.Fatalf("unexpected twilio request: user=%s to=%s from=%s body=%s", user, to, from, body)
 	}
 }
 

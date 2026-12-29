@@ -30,7 +30,6 @@ type Server struct {
 	SyncEngine         synceng.Engine
 	Vision             intake.VisionConfig
 	EmailSender        invites.Sender
-	SMSSender          notifications.SMSSender
 	PushSender         notifications.PushSender
 	InboundEmailSecret string
 	Timezone           string

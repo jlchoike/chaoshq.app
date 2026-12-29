@@ -360,7 +360,7 @@ func (s *Server) handleSendPlaybookInvites(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	// 2. SMS delivery (Twilio direct or sms: fallback)
+	// 2. SMS delivery (native outbound from the parent's personal phone Messages app)
 	smsText := fmt.Sprintf("Join our %s schedule on ChaosHQ (no login needed): %s", link.Label, shareURL)
 	if note := strings.TrimSpace(body.PersonalNote); note != "" {
 		smsText = fmt.Sprintf("Join our %s schedule (%s): %s", link.Label, note, shareURL)
@@ -369,24 +369,11 @@ func (s *Server) handleSendPlaybookInvites(w http.ResponseWriter, r *http.Reques
 	smsDeliveryMode := "none"
 	if len(phoneRecipients) > 0 {
 		smsDeliveryMode = "sms_fallback"
-		if s.SMSSender != nil {
-			allSent := true
-			for _, phone := range phoneRecipients {
-				if err := s.SMSSender.SendSMS(r.Context(), phone, smsText); err != nil {
-					allSent = false
-				}
-			}
-			if allSent {
-				smsDeliveryMode = "sms_sent"
-			} else {
-				warnings = append(warnings, "Direct SMS send had an issue; use the Text via SMS button below instead.")
-			}
-		}
 		for _, ph := range phoneRecipients {
 			records = append(records, models.SharedInviteRecord{
 				Phone:        ph,
 				InvitedByUID: uid,
-				DeliveryMode: smsDeliveryMode,
+				DeliveryMode: "native_phone_sms",
 				SentAt:       nowISO,
 			})
 		}
@@ -470,7 +457,6 @@ func (s *Server) handlePushTest(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleNotificationChannels(w http.ResponseWriter, _ *http.Request) {
 	pushLive := s.PushSender != nil && s.PushSender.PublicKey() != ""
 	emailDirect := s.EmailSender != nil
-	smsDirect := s.SMSSender != nil
 	writeJSON(w, http.StatusOK, map[string]any{
 		"push": map[string]any{
 			"configured": pushLive,
@@ -481,8 +467,8 @@ func (s *Server) handleNotificationChannels(w http.ResponseWriter, _ *http.Reque
 			"mode":       ternaryStr(emailDirect, "resend_direct", "mailto_fallback"),
 		},
 		"sms": map[string]any{
-			"configured": smsDirect,
-			"mode":       ternaryStr(smsDirect, "twilio_direct", "sms_app_fallback"),
+			"configured": true,
+			"mode":       "native_phone_sms",
 		},
 	})
 }
