@@ -70,27 +70,27 @@ export function formatCopyDayText(
   ];
 
   if (dayEvents.length === 0) {
-    lines.push('No scheduled events.');
+    lines.push('Nothing planned for today.');
   } else {
     for (const ev of dayEvents) {
       const loc = ev.location ? ` @ ${ev.location}` : '';
       lines.push(`• ${formatTime12h(ev.startTime)}–${formatTime12h(ev.endTime)} | ${ev.title}${loc}`);
       if (ev.logisticsChips.length > 0) {
         const chipSummary = ev.logisticsChips
-          .map((c: LogisticsChip) => `${c.type}: ${c.label}${c.assignee ? ` (${c.assignee})` : ' [open]'}`)
+          .map((c: LogisticsChip) => `${c.type}: ${c.label}${c.assignee ? ` (${c.assignee})` : ' [needs someone]'}`)
           .join(' · ');
-        lines.push(`  Logistics: ${chipSummary}`);
+        lines.push(`  Helpers: ${chipSummary}`);
       }
     }
   }
 
   if (dayTasks.length > 0) {
     lines.push('');
-    lines.push('Checklist:');
+    lines.push("Don't forget:");
     for (const t of dayTasks) {
       const timeTag =
         t.relativeOffsetMinutes !== null && t.eventId
-          ? ` (-${t.relativeOffsetMinutes}m before event)`
+          ? ` (${t.relativeOffsetMinutes} min before)`
           : t.dueTime
           ? ` (by ${formatTime12h(t.dueTime)})`
           : '';

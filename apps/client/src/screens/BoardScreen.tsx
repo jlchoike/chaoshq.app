@@ -685,32 +685,32 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 ) : null}
               </>
             )}
-            <Text style={styles.fieldLabel}>Assignee (optional)</Text>
-            <TextInput style={styles.input} value={tAssignee} onChangeText={setTAssignee} placeholder="Jamie, Alex..." />
+            <Text style={styles.fieldLabel}>Who's handling this? (optional)</Text>
+            <TextInput style={styles.input} value={tAssignee} onChangeText={setTAssignee} placeholder="Jamie, Alex, Grandma..." />
             <View style={styles.modalFooter}>
               <Pressable style={styles.secondaryBtn} onPress={() => setShowTaskModal(false)}>
                 <Text style={styles.secondaryBtnText}>Cancel</Text>
               </Pressable>
               <Pressable style={styles.primaryBtn} onPress={submitTask}>
-                <Text style={styles.primaryBtnText}>Save Task</Text>
+                <Text style={styles.primaryBtnText}>Save Reminder</Text>
               </Pressable>
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* Add Logistics Chip Modal */}
+      {/* Who's Got What Modal */}
       <Modal visible={Boolean(chipModalEvent)} transparent animationType="fade" onRequestClose={() => setChipModalEvent(null)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.cardTitle}>Add Logistics Chip</Text>
+              <Text style={styles.cardTitle}>Who's Got What?</Text>
               <Pressable onPress={() => setChipModalEvent(null)}>
                 <Ionicons name="close" size={20} color={COLORS.inkSecondary} />
               </Pressable>
             </View>
             <Text style={styles.cardSubtitle}>For {chipModalEvent?.title}</Text>
-            <Text style={[styles.fieldLabel, { marginTop: 10 }]}>Type</Text>
+            <Text style={[styles.fieldLabel, { marginTop: 10 }]}>What kind of help?</Text>
             <View style={styles.pillPicker}>
               {CHIP_TYPES.map((ct) => (
                 <Pressable
@@ -724,7 +724,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 </Pressable>
               ))}
             </View>
-            <Text style={styles.fieldLabel}>Details</Text>
+            <Text style={styles.fieldLabel}>What's needed?</Text>
             <TextInput
               style={styles.input}
               value={chipLabel}
@@ -732,14 +732,14 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
               placeholder="e.g., Pickup after practice, Orange slices"
               maxLength={60}
             />
-            <Text style={styles.fieldLabel}>Claimed By (leave blank if open)</Text>
-            <TextInput style={styles.input} value={chipAssignee} onChangeText={setChipAssignee} placeholder="e.g., Jamie" />
+            <Text style={styles.fieldLabel}>Who's got it? (leave blank if still open)</Text>
+            <TextInput style={styles.input} value={chipAssignee} onChangeText={setChipAssignee} placeholder="e.g., Jamie, Grandma Linda" />
             <View style={styles.modalFooter}>
               <Pressable style={styles.secondaryBtn} onPress={() => setChipModalEvent(null)}>
                 <Text style={styles.secondaryBtnText}>Cancel</Text>
               </Pressable>
               <Pressable style={styles.primaryBtn} onPress={submitChip}>
-                <Text style={styles.primaryBtnText}>Attach Chip</Text>
+                <Text style={styles.primaryBtnText}>Save</Text>
               </Pressable>
             </View>
           </View>

@@ -105,8 +105,8 @@ describe('schedule utilities', () => {
     const out = formatCopyDayText('2026-12-28', events, tasks, false);
     expect(out).toContain('Soccer Practice @ Field 4');
     expect(out).toContain('driver: Drop-off (Jamie)');
-    expect(out).toContain('pickup: Pickup [open]');
-    expect(out).toContain('[ ] Pack cleats (-45m before event)');
+    expect(out).toContain('pickup: Pickup [needs someone]');
+    expect(out).toContain('[ ] Pack cleats (45 min before)');
     expect(out).not.toContain('Confidential 1:1');
     expect(out).not.toContain('Already done');
   });
