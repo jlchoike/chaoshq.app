@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -20,7 +19,7 @@ import {
   type GeneratedPlaybookPlan,
   type PlaybookTemplate,
 } from '../services/playbooks';
-import { shareOrCopyText } from '../utils/pwa';
+import { openNativeUri, openSmsComposer, shareOrCopyText } from '../utils/pwa';
 
 interface ActivePlaybookItem {
   token: string;
@@ -62,9 +61,11 @@ function getOrigin(): string {
     : 'https://chaoshq-hub.cloud.run';
 }
 
-function buildQuickSmsUrl(label: string, shareUrl: string): string {
-  const msg = `Join our ${label} schedule on ChaosHQ (no login needed): ${shareUrl}`;
-  return `sms:?&body=${encodeURIComponent(msg)}`;
+function buildQuickSmsText(label: string, shareUrl: string, personalNote?: string): string {
+  if (personalNote && personalNote.trim()) {
+    return `Join our ${label} schedule (${personalNote.trim()}): ${shareUrl}`;
+  }
+  return `Join our ${label} schedule on ChaosHQ (no login needed): ${shareUrl}`;
 }
 
 /**
@@ -473,7 +474,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     {inviteResult.deliveryMode === 'mailto_fallback' && inviteResult.mailtoUrl ? (
                       <Pressable
                         style={styles.primaryBtn}
-                        onPress={() => Linking.openURL(inviteResult.mailtoUrl)}
+                        onPress={() => openNativeUri(inviteResult.mailtoUrl)}
                       >
                         <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
                         <Text style={styles.primaryBtnText}>Open Email App</Text>
@@ -482,7 +483,12 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     {inviteResult.smsDeliveryMode === 'sms_fallback' && inviteResult.smsUrl ? (
                       <Pressable
                         style={styles.primaryBtn}
-                        onPress={() => Linking.openURL(inviteResult.smsUrl)}
+                        onPress={() =>
+                          openSmsComposer(
+                            inviteResult.invitedPhones || [],
+                            buildQuickSmsText(title || selected?.defaultTitle || 'Playbook', createdShareUrl, note)
+                          )
+                        }
                       >
                         <Ionicons name="chatbubble-outline" size={15} color="#FFFFFF" />
                         <Text style={styles.primaryBtnText}>Open Messages (SMS)</Text>
@@ -529,7 +535,12 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                 </Pressable>
                 <Pressable
                   style={styles.secondaryBtn}
-                  onPress={() => Linking.openURL(buildQuickSmsUrl(title || selected?.defaultTitle || 'Playbook', createdShareUrl))}
+                  onPress={() =>
+                    openSmsComposer(
+                      inviteResult?.invitedPhones || [],
+                      buildQuickSmsText(title || selected?.defaultTitle || 'Playbook', createdShareUrl, note)
+                    )
+                  }
                 >
                   <Ionicons name="chatbubble-outline" size={15} color={COLORS.inkPrimary} />
                   <Text style={styles.secondaryBtnText}>Text via SMS</Text>
@@ -564,8 +575,13 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                 <Pressable
                   style={styles.secondaryBtn}
                   onPress={() =>
-                    Linking.openURL(
-                      buildQuickSmsUrl(editingPlaybook.label, `${getOrigin()}/share/${editingPlaybook.token}`)
+                    openSmsComposer(
+                      editInviteResult?.invitedPhones || [],
+                      buildQuickSmsText(
+                        editingPlaybook.label,
+                        `${getOrigin()}/share/${editingPlaybook.token}`,
+                        editNoteText
+                      )
                     )
                   }
                 >
@@ -684,7 +700,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     {editInviteResult.deliveryMode === 'mailto_fallback' && editInviteResult.mailtoUrl ? (
                       <Pressable
                         style={styles.primaryBtn}
-                        onPress={() => Linking.openURL(editInviteResult.mailtoUrl)}
+                        onPress={() => openNativeUri(editInviteResult.mailtoUrl)}
                       >
                         <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
                         <Text style={styles.primaryBtnText}>Open Email App</Text>
@@ -693,7 +709,16 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     {editInviteResult.smsDeliveryMode === 'sms_fallback' && editInviteResult.smsUrl ? (
                       <Pressable
                         style={styles.primaryBtn}
-                        onPress={() => Linking.openURL(editInviteResult.smsUrl)}
+                        onPress={() =>
+                          openSmsComposer(
+                            editInviteResult.invitedPhones || [],
+                            buildQuickSmsText(
+                              editingPlaybook.label,
+                              `${getOrigin()}/share/${editingPlaybook.token}`,
+                              editNoteText
+                            )
+                          )
+                        }
                       >
                         <Ionicons name="chatbubble-outline" size={15} color="#FFFFFF" />
                         <Text style={styles.primaryBtnText}>Open Messages (SMS)</Text>

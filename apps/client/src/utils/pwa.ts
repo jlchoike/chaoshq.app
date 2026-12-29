@@ -1,4 +1,7 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
+import { buildSmsUri, isIOSUserAgent } from './smsUri';
+
+export { buildSmsUri, isIOSUserAgent };
 
 /**
  * Registers the ChaosHQ Service Worker on web for offline shell caching
@@ -34,6 +37,31 @@ export function syncAppBadge(pendingCount: number): void {
   } catch {
     // Ignore unsupported platform errors
   }
+}
+
+/**
+ * Opens native URI schemes (sms:, mailto:) via window.location.href on web so
+ * installed iOS & Android PWAs jump directly into Messages or Mail without
+ * flashing a blank browser tab.
+ */
+export function openNativeUri(uri: string): void {
+  if (!uri) return;
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.location.href = uri;
+    return;
+  }
+  void Linking.openURL(uri);
+}
+
+/**
+ * Opens the phone's native Messages app pre-filled with optional phone numbers
+ * and message body, automatically handling iOS vs. Android URI conventions.
+ */
+export function openSmsComposer(phones: string[], body: string): void {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const touchPoints = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0;
+  const uri = buildSmsUri(phones, body, isIOSUserAgent(ua, touchPoints));
+  openNativeUri(uri);
 }
 
 /**
