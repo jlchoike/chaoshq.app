@@ -34,16 +34,50 @@ const AUTH_TIMEOUT_MS = 60_000;
 let tokenClient: { requestAccessToken: (cfg?: { prompt?: string }) => void } | null = null;
 let inFlightRequest: Promise<string> | null = null;
 let authInitialized = false;
+let runtimeGoogleClientId: string | null = null;
+let configFetchPromise: Promise<string> | null = null;
 // In-memory only: NEVER localStorage, sessionStorage, or IndexedDB.
 let cachedAccessToken: string | null = null;
 let tokenExpiryTime: number | null = null;
 let pendingResolve: ((token: string) => void) | null = null;
 let pendingReject: ((err: Error) => void) | null = null;
 
+function sanitizeClientId(raw?: string | null): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed || trimmed.startsWith('YOUR_CLIENT_ID')) return '';
+  return trimmed;
+}
+
 export function resolveGoogleClientId(): string {
-  const raw = (process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '').trim();
-  if (!raw || raw.startsWith('YOUR_CLIENT_ID')) return '';
-  return raw;
+  const buildTime = sanitizeClientId(process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID);
+  if (buildTime) return buildTime;
+  return sanitizeClientId(runtimeGoogleClientId);
+}
+
+export async function loadGoogleClientId(): Promise<string> {
+  const existing = resolveGoogleClientId();
+  if (existing) return existing;
+  if (typeof fetch !== 'function') return '';
+  if (configFetchPromise) return configFetchPromise;
+
+  configFetchPromise = (async () => {
+    try {
+      const res = await fetch('/v1/config', { cache: 'no-store' });
+      if (!res.ok) return '';
+      const body = (await res.json()) as { googleClientId?: string };
+      const cleaned = sanitizeClientId(body?.googleClientId);
+      if (cleaned) {
+        runtimeGoogleClientId = cleaned;
+      }
+      return cleaned;
+    } catch {
+      return '';
+    } finally {
+      configFetchPromise = null;
+    }
+  })();
+
+  return configFetchPromise;
 }
 
 export function isGoogleClientIdConfigured(): boolean {
@@ -56,16 +90,22 @@ export function setAccessToken(token: string, expiresInSeconds = DEFAULT_EXPIRY_
 }
 
 export function initGoogleAuth(clientId = resolveGoogleClientId()): void {
-  if (authInitialized || typeof window === 'undefined' || !window.google?.accounts?.oauth2) {
+  if (authInitialized || typeof window === 'undefined') {
     return;
   }
-  if (!clientId) {
-    console.warn('EXPO_PUBLIC_GOOGLE_CLIENT_ID is not configured.');
+  const cleaned = sanitizeClientId(clientId);
+  if (!cleaned) {
+    void loadGoogleClientId().then((loaded) => {
+      if (loaded) initGoogleAuth(loaded);
+    });
+    return;
+  }
+  if (!window.google?.accounts?.oauth2) {
     return;
   }
 
   tokenClient = window.google.accounts.oauth2.initTokenClient({
-    client_id: clientId,
+    client_id: cleaned,
     scope: SCOPES.join(' '),
     callback: (res) => {
       const [resolve, reject] = [pendingResolve, pendingReject];
@@ -104,15 +144,40 @@ export function revokeAccessToken(): void {
   }
 }
 
+export function __resetGoogleAuthForTests(): void {
+  tokenClient = null;
+  inFlightRequest = null;
+  authInitialized = false;
+  runtimeGoogleClientId = null;
+  configFetchPromise = null;
+  cachedAccessToken = null;
+  tokenExpiryTime = null;
+  pendingResolve = null;
+  pendingReject = null;
+}
+
 export async function getAccessToken(
   options: { interactive?: boolean; prompt?: string } = { interactive: true }
 ): Promise<string> {
   if (hasValidAccessToken() && cachedAccessToken) return cachedAccessToken;
   if (!options.interactive) throw new Error('Not authenticated');
-  if (!authInitialized) initGoogleAuth();
+  if (!authInitialized) {
+    const clientId = resolveGoogleClientId() || (await loadGoogleClientId());
+    if (!clientId) {
+      throw new Error(
+        'Google Workspace OAuth Client ID is not configured yet. Set GOOGLE_CLIENT_ID on the server (or EXPO_PUBLIC_GOOGLE_CLIENT_ID for local dev).'
+      );
+    }
+    if (typeof window === 'undefined' || !window.google?.accounts?.oauth2) {
+      throw new Error(
+        'Google Sign-In is still loading or blocked by your browser. Please wait a moment and try again.'
+      );
+    }
+    initGoogleAuth(clientId);
+  }
   if (!tokenClient) {
     throw new Error(
-      'Google Workspace OAuth Client ID is not configured yet. Set EXPO_PUBLIC_GOOGLE_CLIENT_ID in .env and rebuild.'
+      'Google Sign-In could not be initialized. Please refresh the page and try again.'
     );
   }
   if (inFlightRequest) return inFlightRequest;

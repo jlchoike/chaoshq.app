@@ -916,3 +916,35 @@ func TestSMSInvitesVapidPushAndChannelStatus(t *testing.T) {
 		t.Fatalf("unexpected channels response: %d %s", cRec.Code, cRec.Body.String())
 	}
 }
+
+func TestHandleGetConfig(t *testing.T) {
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	srv := newTestServer(fakeVerifier{uid: "u1"}, &fakeStore{}, now)
+	srv.GoogleClientID = " 1234567890-abc.apps.googleusercontent.com "
+	srv.PushSender = &fakePushSender{pubKey: "BVapidKey123"}
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/config", nil)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("Cache-Control = %q, want no-store", cc)
+	}
+	var body struct {
+		GoogleClientID string `json:"googleClientId"`
+		VapidPublicKey string `json:"vapidPublicKey"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if body.GoogleClientID != "1234567890-abc.apps.googleusercontent.com" {
+		t.Fatalf("googleClientId = %q", body.GoogleClientID)
+	}
+	if body.VapidPublicKey != "BVapidKey123" {
+		t.Fatalf("vapidPublicKey = %q", body.VapidPublicKey)
+	}
+}
+

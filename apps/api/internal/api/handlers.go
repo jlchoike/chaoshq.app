@@ -31,6 +31,7 @@ type Server struct {
 	Vision             intake.VisionConfig
 	EmailSender        invites.Sender
 	PushSender         notifications.PushSender
+	GoogleClientID     string
 	InboundEmailSecret string
 	Timezone           string
 	DistDir            string
@@ -48,6 +49,7 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /v1/health", s.handleHealth)
+	mux.HandleFunc("GET /v1/config", s.handleGetConfig)
 	mux.HandleFunc("GET /v1/board", s.handleBoard)
 	mux.HandleFunc("GET /v1/triage", s.handleTriageList)
 	mux.HandleFunc("POST /v1/triage/{id}/resolve", s.handleTriageResolve)
@@ -117,6 +119,18 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		"runtime":   "go",
 		"timezone":  s.Timezone,
 		"timestamp": s.now().UTC().Format(time.RFC3339),
+	})
+}
+
+func (s *Server) handleGetConfig(w http.ResponseWriter, _ *http.Request) {
+	vapidPub := ""
+	if s.PushSender != nil {
+		vapidPub = s.PushSender.PublicKey()
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"googleClientId": strings.TrimSpace(s.GoogleClientID),
+		"vapidPublicKey": vapidPub,
 	})
 }
 

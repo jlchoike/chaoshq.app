@@ -14,7 +14,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { getStandaloneUrl, isEmbeddedPreview } from './src/firebase';
 import { useHousehold } from './src/hooks/useHousehold';
-import { initGoogleAuth } from './src/services/googleAuth';
+import { initGoogleAuth, loadGoogleClientId } from './src/services/googleAuth';
 import { COLORS } from './src/theme';
 import type { NavTab } from './src/types';
 import type { PlaybookId } from './src/services/playbooks';
@@ -263,6 +263,10 @@ function AuthenticatedApp() {
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
     window.addEventListener('appinstalled', onAppInstalled);
+
+    void loadGoogleClientId().then((id) => {
+      if (id) initGoogleAuth(id);
+    });
 
     let scriptEl = document.getElementById('google-gsi-client') as HTMLScriptElement | null;
     if (!scriptEl) {

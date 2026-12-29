@@ -89,7 +89,8 @@ make check
 | `GEMINI_API_KEY` | `apps/api` | For Photo OCR | Google AI Studio (`AQ.*` or `AIza*`) key for Gemini Vision |
 | `GEMINI_MODEL` | `apps/api` | No | Gemini model ID (default: `gemini-3.5-flash-lite`) |
 | `INBOUND_EMAIL_SECRET` | `apps/api` | Recommended | Shared secret header (`X-ChaosHQ-Webhook-Secret`) for Email-to-Inbox |
-| `EXPO_PUBLIC_GOOGLE_CLIENT_ID` | `apps/client` | For Google Sync | Public OAuth 2.0 Web Client ID for Google Calendar & Tasks GSI |
+| `GOOGLE_CLIENT_ID` | `apps/api` | For Google Sync | Public OAuth 2.0 Web Client ID served at runtime via `GET /v1/config` (recommended for Cloud Run) |
+| `EXPO_PUBLIC_GOOGLE_CLIENT_ID` | `apps/client` | Optional (local dev) | Build-time override for the public OAuth 2.0 Web Client ID when running without the Go API |
 | `EXPO_PUBLIC_VAPID_PUBLIC_KEY` | `apps/client` | For Web Push | Public VAPID key for browser `pushManager.subscribe` |
 
 ---

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"cloud.google.com/go/firestore"
@@ -56,12 +57,18 @@ func main() {
 		tz = "America/Detroit"
 	}
 
+	googleClientID := strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID"))
+	if googleClientID == "" {
+		googleClientID = strings.TrimSpace(os.Getenv("EXPO_PUBLIC_GOOGLE_CLIENT_ID"))
+	}
+
 	srv := &api.Server{
 		SyncEngine: synceng.NewDefaultEngine(),
 		Vision: intake.VisionConfig{
 			APIKey: os.Getenv("GEMINI_API_KEY"),
 			Model:  os.Getenv("GEMINI_MODEL"),
 		},
+		GoogleClientID:     googleClientID,
 		InboundEmailSecret: os.Getenv("INBOUND_EMAIL_SECRET"),
 		Timezone:           tz,
 		DistDir:            "dist",
