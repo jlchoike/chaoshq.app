@@ -15,13 +15,22 @@ var (
 	rePlusAlias          = regexp.MustCompile(`(?i)inbox\+([a-z0-9_-]{4,40})@`)
 )
 
-// ProjectSharedEvents enforces the ChaosHQ privacy boundary for /share/[token]:
-// private_busy work blocks, ownerId, internal notes, and linked tasks are
-// strictly stripped before anything leaves the server.
+// ProjectSharedEvents enforces the ChaosHQ privacy boundary for /share/[token].
 func ProjectSharedEvents(events []models.HouseholdEvent) []models.SharedEventProjection {
+	return ProjectSharedEventsForGroup(events, "")
+}
+
+// ProjectSharedEventsForGroup strips private_busy blocks, ownerId, internal
+// notes, and linked tasks, and when groupTag is non-empty, restricts the view
+// strictly to events belonging to that Playbook/Carpool group.
+func ProjectSharedEventsForGroup(events []models.HouseholdEvent, groupTag string) []models.SharedEventProjection {
+	filterTag := strings.TrimSpace(groupTag)
 	out := make([]models.SharedEventProjection, 0, len(events))
 	for _, ev := range events {
 		if ev.Visibility == "private_busy" {
+			continue
+		}
+		if filterTag != "" && ev.GroupTag != filterTag {
 			continue
 		}
 		chips := make([]models.LogisticsChip, len(ev.LogisticsChips))
@@ -34,6 +43,7 @@ func ProjectSharedEvents(events []models.HouseholdEvent) []models.SharedEventPro
 			EndTime:        ev.EndTime,
 			Location:       ev.Location,
 			Category:       ev.Category,
+			GroupTag:       ev.GroupTag,
 			LogisticsChips: chips,
 		})
 	}
@@ -46,17 +56,32 @@ func ProjectSharedEvents(events []models.HouseholdEvent) []models.SharedEventPro
 	return out
 }
 
-// ClaimChipOnEvents finds chipID across events and atomically claims or unclaims
-// it, returning the updated event and preventing silent double-claiming.
+// ClaimChipOnEvents claims or unclaims chipID across any visible event.
 func ClaimChipOnEvents(
 	events []models.HouseholdEvent,
 	chipID string,
 	guestName string,
 	unclaim bool,
 ) (models.HouseholdEvent, error) {
+	return ClaimChipOnEventsForGroup(events, "", chipID, guestName, unclaim)
+}
+
+// ClaimChipOnEventsForGroup atomically claims/unclaims chipID while enforcing
+// optional groupTag scoping so a carpool link can never touch outside events.
+func ClaimChipOnEventsForGroup(
+	events []models.HouseholdEvent,
+	groupTag string,
+	chipID string,
+	guestName string,
+	unclaim bool,
+) (models.HouseholdEvent, error) {
+	filterTag := strings.TrimSpace(groupTag)
 	trimmedName := strings.TrimSpace(guestName)
 	for _, ev := range events {
 		if ev.Visibility == "private_busy" {
+			continue
+		}
+		if filterTag != "" && ev.GroupTag != filterTag {
 			continue
 		}
 		for idx, ch := range ev.LogisticsChips {

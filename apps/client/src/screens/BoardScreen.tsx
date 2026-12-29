@@ -49,6 +49,7 @@ interface BoardScreenProps {
   onClearAllTasks: () => Promise<void>;
   onPushEventToCalendar: (event: HouseholdEvent) => void;
   onPushTaskToGoogleTasks: (task: HouseholdTask) => void;
+  onOpenPlaybooks: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -72,6 +73,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   onClearAllTasks,
   onPushEventToCalendar,
   onPushTaskToGoogleTasks,
+  onOpenPlaybooks,
   onToast,
 }) => {
   const { width } = useWindowDimensions();
@@ -255,6 +257,11 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
               <Ionicons name="chevron-forward" size={16} color={COLORS.inkPrimary} />
             </Pressable>
           </View>
+
+          <Pressable style={styles.secondaryBtn} onPress={onOpenPlaybooks}>
+            <Ionicons name="sparkles-outline" size={15} color={COLORS.triage} />
+            <Text style={styles.secondaryBtnText}>Playbooks</Text>
+          </Pressable>
 
           <Pressable style={styles.secondaryBtn} onPress={handleCopyDay}>
             <Ionicons name="copy-outline" size={15} color={COLORS.inkPrimary} />

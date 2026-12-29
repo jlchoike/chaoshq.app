@@ -21,6 +21,7 @@ type HouseholdEvent struct {
 	Source         string          `json:"source" firestore:"source"`
 	LogisticsChips []LogisticsChip `json:"logisticsChips" firestore:"logisticsChips"`
 	Notes          string          `json:"notes" firestore:"notes"`
+	GroupTag       string          `json:"groupTag,omitempty" firestore:"groupTag,omitempty"`
 	CreatedAt      string          `json:"createdAt" firestore:"createdAt"`
 	UpdatedAt      string          `json:"updatedAt" firestore:"updatedAt"`
 }
@@ -117,6 +118,7 @@ type MagicLink struct {
 	OwnerID    string `json:"ownerId" firestore:"ownerId"`
 	Label      string `json:"label" firestore:"label"`
 	Permission string `json:"permission" firestore:"permission"` // view_only | claim_logistics | propose_changes
+	GroupTag   string `json:"groupTag,omitempty" firestore:"groupTag,omitempty"`
 	ExpiresAt  string `json:"expiresAt" firestore:"expiresAt"`
 	CreatedAt  string `json:"createdAt" firestore:"createdAt"`
 }
@@ -132,6 +134,7 @@ type SharedEventProjection struct {
 	EndTime        string          `json:"endTime"`
 	Location       string          `json:"location"`
 	Category       string          `json:"category"`
+	GroupTag       string          `json:"groupTag,omitempty"`
 	LogisticsChips []LogisticsChip `json:"logisticsChips"`
 }
 

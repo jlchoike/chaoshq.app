@@ -107,3 +107,40 @@ func TestExtractEmailAlias(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectAndClaimRespectsGroupTagScope(t *testing.T) {
+	events := []models.HouseholdEvent{
+		{
+			ID:         "carpool-1",
+			Title:      "Oak Ridge Drop-Off",
+			Date:       "2027-01-04",
+			StartTime:  "07:45",
+			Visibility: "family_shared",
+			GroupTag:   "carpool-oak-ridge",
+			LogisticsChips: []models.LogisticsChip{
+				{ID: "c-carpool", Type: "driver", Label: "Drop-off Driver"},
+			},
+		},
+		{
+			ID:         "dentist-1",
+			Title:      "Maya Dentist",
+			Date:       "2027-01-04",
+			StartTime:  "14:00",
+			Visibility: "family_shared",
+			GroupTag:   "",
+			LogisticsChips: []models.LogisticsChip{
+				{ID: "c-dentist", Type: "driver", Label: "Drive to dentist"},
+			},
+		},
+	}
+
+	scoped := ProjectSharedEventsForGroup(events, "carpool-oak-ridge")
+	if len(scoped) != 1 || scoped[0].ID != "carpool-1" {
+		t.Fatalf("expected only carpool-1 in scoped projection, got %+v", scoped)
+	}
+
+	// Claiming a chip outside the scoped group must fail with ErrChipNotFound
+	if _, err := ClaimChipOnEventsForGroup(events, "carpool-oak-ridge", "c-dentist", "Neighbor Sarah", false); !errors.Is(err, ErrChipNotFound) {
+		t.Fatalf("expected ErrChipNotFound for out-of-scope chip, got %v", err)
+	}
+}

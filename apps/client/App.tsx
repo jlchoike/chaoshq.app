@@ -25,6 +25,7 @@ import { InstallAppBanner } from './src/components/InstallAppBanner';
 import { InstallAppModal } from './src/components/InstallAppModal';
 import { OfflineBanner } from './src/components/OfflineBanner';
 import { QuickScanFab } from './src/components/QuickScanFab';
+import { PlaybookModal } from './src/components/PlaybookModal';
 import {
   advanceWelcomeStep,
   completeWelcome,
@@ -92,6 +93,7 @@ function AuthenticatedApp() {
   const [installBannerDismissed, setInstallBannerDismissed] = useState<boolean>(() => isInstallBannerDismissed());
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [installingApp, setInstallingApp] = useState(false);
+  const [playbookModalOpen, setPlaybookModalOpen] = useState(false);
 
   useEffect(() => {
     persistGuideState(guideState);
@@ -464,6 +466,7 @@ function AuthenticatedApp() {
             onClearAllTasks={household.clearAllTasks}
             onPushEventToCalendar={household.requestPushEventToCalendar}
             onPushTaskToGoogleTasks={household.requestPushTaskToGoogleTasks}
+            onOpenPlaybooks={() => setPlaybookModalOpen(true)}
             onToast={showToast}
           />
         )}
@@ -538,6 +541,13 @@ function AuthenticatedApp() {
         installing={installingApp}
         onTriggerNativeInstall={handleTriggerNativeInstall}
         onClose={() => setInstallModalOpen(false)}
+      />
+
+      <PlaybookModal
+        visible={playbookModalOpen}
+        defaultStartDate={selectedDate}
+        onClose={() => setPlaybookModalOpen(false)}
+        onLaunchPlaybook={household.launchPlaybook}
       />
 
       {!isDesktop && (

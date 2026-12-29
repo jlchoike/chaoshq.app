@@ -402,5 +402,57 @@ export function useHousehold(
       await householdStore.saveReminderPrefs(u.uid, updated);
       onToast('Heads-Up settings saved.');
     },
+
+    launchPlaybook: async (
+      plan: {
+        groupTag: string;
+        shareLabel: string;
+        permission: 'view_only' | 'claim_logistics' | 'propose_changes';
+        events: Omit<HouseholdEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>[];
+        tasks: Omit<HouseholdTask, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>[];
+      },
+      createScopedLink: boolean
+    ): Promise<{ sharePath?: string } | null> => {
+      const u = await ensureSignedIn();
+      if (!u) return null;
+
+      for (const ev of plan.events) {
+        await householdStore.createEvent(u.uid, ev);
+      }
+      for (const t of plan.tasks) {
+        await householdStore.createTask(u.uid, t);
+      }
+
+      let sharePath: string | undefined;
+      if (createScopedLink) {
+        try {
+          const token = await u.getIdToken();
+          const res = await fetch('/v1/magic-links', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              label: plan.shareLabel,
+              permission: plan.permission,
+              groupTag: plan.groupTag,
+              expiresInDays: 45,
+            }),
+          });
+          if (res.ok) {
+            const body = (await res.json()) as { sharePath?: string };
+            sharePath = body.sharePath;
+          }
+        } catch {
+          // Events are still saved even if link creation failed offline
+        }
+      }
+
+      onToast(
+        `Added ${plan.events.length} ${plan.events.length === 1 ? 'plan' : 'plans'} from "${plan.shareLabel}".`
+      );
+      return { sharePath };
+    },
   };
 }

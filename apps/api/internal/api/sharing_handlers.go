@@ -99,6 +99,7 @@ func (s *Server) handleCreateMagicLink(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Label         string `json:"label"`
 		Permission    string `json:"permission"`
+		GroupTag      string `json:"groupTag"`
 		ExpiresInDays int    `json:"expiresInDays"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
@@ -125,6 +126,7 @@ func (s *Server) handleCreateMagicLink(w http.ResponseWriter, r *http.Request) {
 		OwnerID:    uid,
 		Label:      label,
 		Permission: perm,
+		GroupTag:   strings.TrimSpace(body.GroupTag),
 		ExpiresAt:  now.Add(time.Duration(days) * 24 * time.Hour).Format(time.RFC3339),
 		CreatedAt:  now.Format(time.RFC3339),
 	}
@@ -179,8 +181,9 @@ func (s *Server) handleShareView(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"label":      link.Label,
 		"permission": link.Permission,
+		"groupTag":   link.GroupTag,
 		"expiresAt":  link.ExpiresAt,
-		"events":     share.ProjectSharedEvents(events),
+		"events":     share.ProjectSharedEventsForGroup(events, link.GroupTag),
 	})
 }
 
@@ -208,7 +211,7 @@ func (s *Server) handleShareClaimChip(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load schedule"})
 		return
 	}
-	updated, err := share.ClaimChipOnEvents(events, chipID, body.GuestName, body.Unclaim)
+	updated, err := share.ClaimChipOnEventsForGroup(events, link.GroupTag, chipID, body.GuestName, body.Unclaim)
 	if err != nil {
 		if errors.Is(err, share.ErrChipNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "helper spot not found"})

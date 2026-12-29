@@ -28,6 +28,7 @@ export interface HouseholdEvent {
   source: EventSource;
   logisticsChips: LogisticsChip[];
   notes: string;
+  groupTag?: string;
   createdAt: string;
   updatedAt: string;
 }

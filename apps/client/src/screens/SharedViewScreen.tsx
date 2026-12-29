@@ -262,15 +262,31 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
 
             {canPropose && (
               <View style={styles.card}>
-                <Text style={styles.title}>Suggest a Change or Note</Text>
+                <Text style={styles.title}>Quick Update or Suggest a Change</Text>
                 <Text style={styles.muted}>
-                  Running 10 minutes late or field changed? Drop a quick note — it lands in the family's Inbox to confirm.
+                  Tap a quick status below or type a note — it lands in the family's Inbox to confirm.
                 </Text>
+                <View style={styles.chipRow}>
+                  {[
+                    'Need a swap for my next run!',
+                    'Not riding today — skip our house',
+                    'Running 5 minutes late',
+                    'In the pickup line now',
+                  ].map((quickText) => (
+                    <Pressable
+                      key={quickText}
+                      style={[styles.chip, styles.chipOpen]}
+                      onPress={() => setProposalNote(quickText)}
+                    >
+                      <Text style={[styles.chipText, { color: '#92400E' }]}>{quickText}</Text>
+                    </Pressable>
+                  ))}
+                </View>
                 <TextInput
                   style={[styles.input, { minHeight: 74, textAlignVertical: 'top', marginTop: 8 }]}
                   value={proposalNote}
                   onChangeText={setProposalNote}
-                  placeholder='e.g., "Soccer moved to Field 3 at 5:30pm" or "I can bring orange slices!"'
+                  placeholder='e.g., "Need a swap Thursday PM" or "Maya is out sick today"'
                   multiline
                   maxLength={500}
                 />
