@@ -438,7 +438,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     <Text style={styles.shareActionBtnText} numberOfLines={1}>Text</Text>
                   </Pressable>
                   <Pressable
-                    style={[styles.secondaryBtn, styles.shareActionBtn]}
+                    style={[styles.secondaryBtn, styles.shareActionBtn, styles.shareActionCopyBtn]}
                     onPress={handleShareCreatedLink}
                   >
                     <Ionicons name="copy-outline" size={14} color={COLORS.inkPrimary} />
@@ -508,7 +508,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     <Text style={styles.shareActionBtnText} numberOfLines={1}>Text</Text>
                   </Pressable>
                   <Pressable
-                    style={[styles.secondaryBtn, styles.shareActionBtn]}
+                    style={[styles.secondaryBtn, styles.shareActionBtn, styles.shareActionCopyBtn]}
                     onPress={async () => {
                       const url = `${getOrigin()}/share/${editingPlaybook.token}`;
                       await shareOrCopyText({
@@ -1193,16 +1193,22 @@ const styles = StyleSheet.create({
   },
   shareActionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     marginTop: 4,
   },
   shareActionBtn: {
     flex: 1,
+    minWidth: 72,
     justifyContent: 'center',
     paddingHorizontal: 8,
     paddingVertical: 10,
-    gap: 5,
+    gap: 4,
+  },
+  shareActionCopyBtn: {
+    flex: 1.45,
+    minWidth: 98,
   },
   shareActionBtnText: {
     color: '#FFFFFF',
