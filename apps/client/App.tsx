@@ -73,7 +73,9 @@ export default function App() {
 
 function AuthenticatedApp() {
   const { width } = useWindowDimensions();
-  const isDesktop = width >= 860;
+  const isCompact = width < 480;
+  const isDesktop = width >= 960;
+  const isWideDesktop = width >= 1120;
 
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -307,14 +309,14 @@ function AuthenticatedApp() {
     <SafeAreaView style={styles.shell}>
       <StatusBar style="dark" />
 
-      <View style={styles.topHeader} nativeID="top-header">
-        <View style={styles.headerInner}>
+      <View style={[styles.topHeader, isCompact && styles.topHeaderCompact]} nativeID="top-header">
+        <View style={[styles.headerInner, isCompact && { gap: 6 }]}>
           <View style={styles.brandLockup}>
             <BrandLogo
               size={isDesktop ? 'md' : 'sm'}
-              tagline={isDesktop ? 'Family schedule, minus the chaos' : undefined}
+              tagline={isWideDesktop ? 'Family schedule, minus the chaos' : undefined}
               badge={
-                household.authReady && !household.user ? (
+                household.authReady && !household.user && width >= 460 ? (
                   <View style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 }}>
                     <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400E', letterSpacing: 0.4 }}>
                       PREVIEW
@@ -338,7 +340,7 @@ function AuthenticatedApp() {
                     <Ionicons
                       name={item.icon}
                       size={15}
-                      color={active ? COLORS.inkPrimary : COLORS.inkSecondary}
+                      color={active ? COLORS.primary : COLORS.inkSecondary}
                     />
                     <Text style={[styles.navPillText, active && styles.navPillTextActive]}>
                       {item.label}
@@ -354,45 +356,55 @@ function AuthenticatedApp() {
             </View>
           )}
 
-          <View style={styles.headerActions}>
+          <View style={[styles.headerActions, isCompact && { gap: 5 }]}>
             {Platform.OS === 'web' && installMode !== 'installed' && (
               <Pressable
-                style={styles.installHeaderBtn}
+                style={[styles.installHeaderBtn, isCompact && styles.compactIconBtn]}
                 onPress={() => setInstallModalOpen(true)}
                 accessibilityLabel="Install ChaosHQ app"
               >
                 <Ionicons name="download-outline" size={15} color={COLORS.sage} />
-                {isDesktop && <Text style={styles.installHeaderBtnText}>Install</Text>}
+                {isWideDesktop && <Text style={styles.installHeaderBtnText}>Install</Text>}
               </Pressable>
             )}
 
             <Pressable
-              style={styles.quickStartHeaderBtn}
+              style={[styles.quickStartHeaderBtn, isCompact && styles.compactIconBtn]}
               onPress={() => setQuickStartModalOpen(true)}
               accessibilityLabel="Open Quick Start and Playbooks guide"
             >
               <Ionicons name="rocket-outline" size={15} color={COLORS.primary} />
-              {isDesktop && <Text style={styles.quickStartHeaderBtnText}>Quick Start</Text>}
+              {isWideDesktop && <Text style={styles.quickStartHeaderBtnText}>Quick Start</Text>}
             </Pressable>
 
             <Pressable
-              style={styles.guideBtn}
+              style={[styles.guideBtn, isCompact && styles.compactIconBtn]}
               onPress={handleReplayGuides}
               accessibilityLabel="Open quick guide"
             >
               <Ionicons name="help-circle-outline" size={16} color={COLORS.inkSecondary} />
-              {isDesktop && <Text style={styles.guideBtnText}>Guide</Text>}
+              {isWideDesktop && <Text style={styles.guideBtnText}>Guide</Text>}
             </Pressable>
 
             {household.user ? (
-              <Pressable style={styles.secondaryBtn} onPress={household.signOut}>
+              <Pressable
+                style={[styles.secondaryBtn, isCompact && styles.compactAuthBtn]}
+                onPress={household.signOut}
+              >
                 <Ionicons name="log-out-outline" size={15} color={COLORS.inkPrimary} />
-                <Text style={styles.secondaryBtnText}>Sign out</Text>
+                <Text style={styles.secondaryBtnText} numberOfLines={1}>
+                  Sign out
+                </Text>
               </Pressable>
             ) : (
-              <Pressable style={styles.primaryBtn} onPress={household.signIn}>
+              <Pressable
+                style={[styles.primaryBtn, isCompact && styles.compactAuthBtn]}
+                onPress={household.signIn}
+              >
                 <Ionicons name="log-in-outline" size={15} color="#FFFFFF" />
-                <Text style={styles.primaryBtnText}>Sign in with Google</Text>
+                <Text style={styles.primaryBtnText} numberOfLines={1}>
+                  {width >= 640 && (!isDesktop || isWideDesktop) ? 'Sign in with Google' : 'Sign in'}
+                </Text>
               </Pressable>
             )}
           </View>
@@ -697,13 +709,18 @@ function AuthenticatedApp() {
 }
 
 const styles = StyleSheet.create({
-  shell: { flex: 1, backgroundColor: COLORS.canvas },
+  shell: { flex: 1, width: '100%', maxWidth: '100%', overflow: 'hidden', backgroundColor: COLORS.canvas },
   topHeader: {
+    width: '100%',
     backgroundColor: COLORS.canvas,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.borderSubtle,
     paddingHorizontal: 16,
     paddingVertical: 10,
+  },
+  topHeaderCompact: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
   headerInner: {
     width: '100%',
@@ -714,7 +731,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  brandLockup: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandLockup: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1, minWidth: 0 },
   brandMark: {
     width: 30,
     height: 30,
@@ -735,6 +752,7 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
+    flexShrink: 0,
   },
   navPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 9999 },
   navPillActive: { backgroundColor: COLORS.surface },
@@ -742,7 +760,9 @@ const styles = StyleSheet.create({
   navPillTextActive: { color: COLORS.primary, fontWeight: '700' },
   badge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9999, backgroundColor: COLORS.triage, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
+  compactIconBtn: { paddingHorizontal: 8, paddingVertical: 7 },
+  compactAuthBtn: { paddingHorizontal: 10, paddingVertical: 7 },
   installHeaderBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.sageBg, borderWidth: 1, borderColor: COLORS.sageBorder, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
   installHeaderBtnText: { color: COLORS.sage, fontSize: 12, fontWeight: '700' },
   quickStartHeaderBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.surfaceLow, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },

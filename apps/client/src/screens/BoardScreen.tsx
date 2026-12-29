@@ -266,8 +266,8 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
           </Pressable>
 
           <Pressable style={styles.secondaryBtn} onPress={handleCopyDay}>
-            <Ionicons name="copy-outline" size={15} color={COLORS.inkPrimary} />
-            <Text style={styles.secondaryBtnText}>Text Today's Plan</Text>
+            <Ionicons name="share-outline" size={15} color={COLORS.inkPrimary} />
+            <Text style={styles.secondaryBtnText}>Share Day</Text>
           </Pressable>
 
           <Pressable style={styles.primaryBtn} onPress={openNewEvent}>
@@ -811,11 +811,11 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
-  container: { gap: 16 },
-  headerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  container: { gap: 16, width: '100%', maxWidth: '100%' },
+  headerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, width: '100%' },
   pageTitle: { fontSize: 24, fontWeight: '700', color: COLORS.inkPrimary, letterSpacing: -0.5 },
   pageSubtitle: { fontSize: 13, color: COLORS.inkSecondary, marginTop: 2 },
-  actionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, maxWidth: '100%' },
   dateNav: {
     flexDirection: 'row',
     alignItems: 'center',
