@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	DefaultGeminiModel    = "gemini-2.5-flash"
+	DefaultGeminiModel    = "gemini-3.5-flash-lite"
 	DefaultGeminiEndpoint = "https://generativelanguage.googleapis.com/v1beta/models"
 	MaxPhotoEvents        = 60
 )
