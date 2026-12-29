@@ -41,11 +41,7 @@ let pendingResolve: ((token: string) => void) | null = null;
 let pendingReject: ((err: Error) => void) | null = null;
 
 export function resolveGoogleClientId(): string {
-  const fromExpo =
-    typeof process !== 'undefined' ? process.env?.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '' : '';
-  const fromVite =
-    typeof process !== 'undefined' ? process.env?.VITE_GOOGLE_CLIENT_ID || '' : '';
-  const raw = (fromExpo || fromVite).trim();
+  const raw = (process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '').trim();
   if (!raw || raw.startsWith('YOUR_CLIENT_ID')) return '';
   return raw;
 }
