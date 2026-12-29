@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { buildSmsUri, isIOSUserAgent } from './smsUri';
+import { buildMailtoUri, buildSmsUri, isIOSUserAgent } from './smsUri';
 
 describe('pwa SMS URI builder', () => {
   it('detects iPhone and iPadOS user agents cleanly', () => {
@@ -22,6 +22,15 @@ describe('pwa SMS URI builder', () => {
     expect(buildSmsUri([], 'Join Carpool!', false)).toBe('sms:?body=Join%20Carpool!');
     expect(buildSmsUri(['+13135550199', '+12485550123'], 'Join Carpool!', false)).toBe(
       'sms:+13135550199,+12485550123?body=Join%20Carpool!'
+    );
+  });
+
+  it('builds open-recipient and addressed mailto URIs', () => {
+    expect(buildMailtoUri([], 'School Carpool', 'Join here: https://example.com')).toBe(
+      'mailto:?subject=School%20Carpool&body=Join%20here%3A%20https%3A%2F%2Fexample.com'
+    );
+    expect(buildMailtoUri(['sarah@example.com'], 'Carpool', 'Hello')).toBe(
+      'mailto:sarah@example.com?subject=Carpool&body=Hello'
     );
   });
 });

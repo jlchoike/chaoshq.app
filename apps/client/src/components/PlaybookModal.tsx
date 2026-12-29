@@ -23,7 +23,7 @@ import {
   type PlaybookId,
   type PlaybookTemplate,
 } from '../services/playbooks';
-import { openNativeUri, openSmsComposer, shareOrCopyText } from '../utils/pwa';
+import { openMailComposer, openSmsComposer, shareOrCopyText } from '../utils/pwa';
 
 interface ActivePlaybookItem {
   token: string;
@@ -33,16 +33,6 @@ interface ActivePlaybookItem {
   isAdmin: boolean;
   invitedEmails: { email: string; deliveryMode: string; sentAt: string }[];
   memberCount: number;
-}
-
-interface InviteResult {
-  deliveryMode: 'email_sent' | 'mailto_fallback' | 'none';
-  smsDeliveryMode?: 'sms_sent' | 'sms_fallback' | 'none';
-  invited: string[];
-  invitedPhones?: string[];
-  mailtoUrl: string;
-  smsUrl: string;
-  warning?: string;
 }
 
 interface PlaybookModalProps {
@@ -73,13 +63,32 @@ function buildQuickSmsText(label: string, shareUrl: string, personalNote?: strin
   return `Join our ${label} schedule on ChaosHQ (no login needed): ${shareUrl}`;
 }
 
+function buildInviteEmailSubject(label: string): string {
+  return `You're invited: ${label} on ChaosHQ`;
+}
+
+function buildInviteEmailBody(label: string, shareUrl: string, personalNote?: string): string {
+  const lines = [
+    `Hi!`,
+    '',
+    `Here is the live schedule for ${label} (no login needed — you'll only see this playbook):`,
+    shareUrl,
+  ];
+  if (personalNote && personalNote.trim()) {
+    lines.push('', `Note: ${personalNote.trim()}`);
+  }
+  lines.push('', 'Tap any open spot to claim a day or toggle riders.');
+  return lines.join('\n');
+}
+
 /**
  * Family Playbooks gallery, creation wizard, and Edit & Invite manager:
  * - Tab 1 ("New Playbook"): Highlights the Top 3 Playbooks upfront, hides the
- *   other 5 under "More ideas to organize around" with 1-tap kickstart, and
- *   supports opening directly into a chosen template via initialTemplateId.
- * - Tab 2 ("My Playbooks"): Edit active playbooks, extend schedules by +2 weeks,
- *   track invited emails, and send new Email or SMS invitations anytime.
+ *   other 5 under "More ideas to organize around" with 1-tap kickstart, supports
+ *   opening directly into a chosen template via initialTemplateId, and launches
+ *   your default Messages or Email app to invite contacts directly.
+ * - Tab 2 ("My Playbooks"): Share active playbooks via Messages, Email, or
+ *   Copy Link, and extend schedules by +2 weeks anytime.
  */
 export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   visible,
@@ -104,23 +113,15 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   const [morningRidersText, setMorningRidersText] = useState('Maya, Leo, Sam');
   const [afternoonRidersText, setAfternoonRidersText] = useState('Maya, Leo, Sam');
   const [note, setNote] = useState('');
-  const [inviteEmailsText, setInviteEmailsText] = useState('');
-  const [invitePhonesText, setInvitePhonesText] = useState('');
   const [createScopedLink, setCreateScopedLink] = useState(true);
   const [launching, setLaunching] = useState(false);
-  const [createdShareToken, setCreatedShareToken] = useState<string | null>(null);
   const [createdShareUrl, setCreatedShareUrl] = useState<string | null>(null);
-  const [inviteResult, setInviteResult] = useState<InviteResult | null>(null);
-  const [sendingInvites, setSendingInvites] = useState(false);
 
   // Active Playbooks (Edit & Invite tab)
   const [activePlaybooks, setActivePlaybooks] = useState<ActivePlaybookItem[]>([]);
   const [loadingActive, setLoadingActive] = useState(false);
   const [editingPlaybook, setEditingPlaybook] = useState<ActivePlaybookItem | null>(null);
-  const [editEmailsText, setEditEmailsText] = useState('');
-  const [editPhonesText, setEditPhonesText] = useState('');
   const [editNoteText, setEditNoteText] = useState('');
-  const [editInviteResult, setEditInviteResult] = useState<InviteResult | null>(null);
   const [extendingToken, setExtendingToken] = useState<string | null>(null);
 
   const featuredPlaybooks = useMemo(() => getFeaturedPlaybooks(), []);
@@ -203,9 +204,6 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
     if (visible) {
       setStartDate(defaultStartDate);
       setCreatedShareUrl(null);
-      setCreatedShareToken(null);
-      setInviteResult(null);
-      setEditInviteResult(null);
       setShowMoreIdeas(false);
       if (initialTemplateId) {
         const tpl = getPlaybookById(initialTemplateId);
@@ -218,57 +216,6 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
     }
   }, [visible, defaultStartDate, initialTemplateId, user]);
 
-  const sendInvitesForToken = async (
-    token: string,
-    rawEmails: string,
-    rawPhones: string,
-    personalNote: string
-  ): Promise<InviteResult | null> => {
-    if (!user || (!rawEmails.trim() && !rawPhones.trim())) return null;
-    setSendingInvites(true);
-    try {
-      const idToken = await user.getIdToken();
-      const res = await fetch(`/v1/share/${encodeURIComponent(token)}/invites`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          emails: rawEmails.trim() ? [rawEmails] : [],
-          phones: rawPhones.trim() ? [rawPhones] : [],
-          organizerName: user.displayName || user.email || 'Organizer',
-          personalNote: personalNote.trim(),
-          origin: getOrigin(),
-        }),
-      });
-      const body = (await res.json().catch(() => ({}))) as Partial<InviteResult> & { error?: string };
-      if (!res.ok) {
-        onToast(body.error || 'Could not prepare invitations.');
-        return null;
-      }
-      const result: InviteResult = {
-        deliveryMode: body.deliveryMode || 'none',
-        smsDeliveryMode: body.smsDeliveryMode || 'none',
-        invited: body.invited || [],
-        invitedPhones: body.invitedPhones || [],
-        mailtoUrl: body.mailtoUrl || '',
-        smsUrl: body.smsUrl || '',
-        warning: body.warning,
-      };
-      const total = result.invited.length + (result.invitedPhones?.length || 0);
-      if (result.deliveryMode === 'email_sent' || result.smsDeliveryMode === 'sms_sent') {
-        onToast(`Sent invitations to ${total} ${total === 1 ? 'person' : 'people'}!`);
-      } else {
-        onToast(`Saved ${total} ${total === 1 ? 'invite' : 'invites'} — tap Email or SMS below to send.`);
-      }
-      void loadActivePlaybooks();
-      return result;
-    } finally {
-      setSendingInvites(false);
-    }
-  };
-
   const chooseTemplate = (tpl: PlaybookTemplate) => {
     setSelected(tpl);
     setTitle(tpl.defaultTitle);
@@ -279,12 +226,8 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
     setMorningRidersText('Maya, Leo, Sam');
     setAfternoonRidersText('Maya, Leo, Sam');
     setNote('');
-    setInviteEmailsText('');
-    setInvitePhonesText('');
     setCreateScopedLink(true);
     setCreatedShareUrl(null);
-    setCreatedShareToken(null);
-    setInviteResult(null);
   };
 
   const previewPlan = useMemo(() => {
@@ -325,15 +268,8 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
       });
       const res = await onLaunchPlaybook(plan, createScopedLink);
       if (res?.sharePath) {
-        const token = res.sharePath.replace(/^\/share\//, '').trim();
-        setCreatedShareToken(token);
         setCreatedShareUrl(`${getOrigin()}${res.sharePath}`);
-        if ((inviteEmailsText.trim() || invitePhonesText.trim()) && token) {
-          const sent = await sendInvitesForToken(token, inviteEmailsText, invitePhonesText, note);
-          if (sent) setInviteResult(sent);
-        } else {
-          void loadActivePlaybooks();
-        }
+        void loadActivePlaybooks();
       } else {
         setSelected(null);
         onClose();
@@ -345,10 +281,11 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
 
   const handleShareCreatedLink = async () => {
     if (!createdShareUrl || !selected) return;
-    await shareOrCopyText({
+    const outcome = await shareOrCopyText({
       title: `ChaosHQ — ${title || selected.defaultTitle}`,
       text: `Join our ${title || selected.defaultTitle} schedule (no login needed, shows only these runs): ${createdShareUrl}`,
     });
+    if (outcome === 'copied') onToast('Copied Playbook link!');
   };
 
   const handleExtendActive = async (pb: ActivePlaybookItem) => {
@@ -379,9 +316,6 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
     setSelected(null);
     setEditingPlaybook(null);
     setCreatedShareUrl(null);
-    setCreatedShareToken(null);
-    setInviteResult(null);
-    setEditInviteResult(null);
     onClose();
   };
 
@@ -397,7 +331,6 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                   onPress={() => {
                     setSelected(null);
                     setEditingPlaybook(null);
-                    setEditInviteResult(null);
                   }}
                   style={styles.backBtn}
                 >
@@ -471,103 +404,49 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                 </Text>
               </View>
 
-              {inviteResult ? (
-                <View style={[styles.guideBox, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
-                  {inviteResult.invited.length > 0 && (
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.sage }}>
-                      {inviteResult.deliveryMode === 'email_sent'
-                        ? `Email invites sent to ${inviteResult.invited.join(', ')}`
-                        : `Email draft ready for ${inviteResult.invited.join(', ')}`}
-                    </Text>
-                  )}
-                  {inviteResult.invitedPhones && inviteResult.invitedPhones.length > 0 && (
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.sage }}>
-                      {inviteResult.smsDeliveryMode === 'sms_sent'
-                        ? `SMS invites sent to ${inviteResult.invitedPhones.join(', ')}`
-                        : `SMS draft ready for ${inviteResult.invitedPhones.join(', ')}`}
-                    </Text>
-                  )}
-                  {inviteResult.warning ? (
-                    <Text style={{ fontSize: 12, color: COLORS.inkSecondary }}>{inviteResult.warning}</Text>
-                  ) : null}
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-                    {inviteResult.deliveryMode === 'mailto_fallback' && inviteResult.mailtoUrl ? (
-                      <Pressable
-                        style={styles.primaryBtn}
-                        onPress={() => openNativeUri(inviteResult.mailtoUrl)}
-                      >
-                        <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
-                        <Text style={styles.primaryBtnText}>Open Email App</Text>
-                      </Pressable>
-                    ) : null}
-                    {inviteResult.smsDeliveryMode === 'sms_fallback' && inviteResult.smsUrl ? (
-                      <Pressable
-                        style={styles.primaryBtn}
-                        onPress={() =>
-                          openSmsComposer(
-                            inviteResult.invitedPhones || [],
-                            buildQuickSmsText(title || selected?.defaultTitle || 'Playbook', createdShareUrl, note)
-                          )
-                        }
-                      >
-                        <Ionicons name="chatbubble-outline" size={15} color="#FFFFFF" />
-                        <Text style={styles.primaryBtnText}>Open Messages (SMS)</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                </View>
-              ) : createdShareToken ? (
-                <View style={{ gap: 6 }}>
-                  <Text style={styles.label}>Invite people by email (comma-separated)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={inviteEmailsText}
-                    onChangeText={setInviteEmailsText}
-                    placeholder="e.g., sarah@gmail.com, mike@yahoo.com"
-                    autoCapitalize="none"
-                  />
-                  <Text style={styles.label}>Invite people by SMS / phone (optional)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={invitePhonesText}
-                    onChangeText={setInvitePhonesText}
-                    placeholder="e.g., (313) 555-0199, (248) 555-0123"
-                  />
+              <View style={[styles.guideBox, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary }}>
+                  Send with your phone's default app
+                </Text>
+                <Text style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 17 }}>
+                  No need to type emails or phone numbers — tap below to open Messages or Email and pick contacts directly.
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
                   <Pressable
-                    style={[styles.secondaryBtn, { alignSelf: 'flex-start' }]}
-                    disabled={sendingInvites || (!inviteEmailsText.trim() && !invitePhonesText.trim())}
-                    onPress={async () => {
-                      const sent = await sendInvitesForToken(createdShareToken, inviteEmailsText, invitePhonesText, note);
-                      if (sent) setInviteResult(sent);
+                    style={styles.primaryBtn}
+                    onPress={() =>
+                      openSmsComposer(
+                        [],
+                        buildQuickSmsText(title || selected?.defaultTitle || 'Playbook', createdShareUrl, note)
+                      )
+                    }
+                  >
+                    <Ionicons name="chatbubble-outline" size={15} color="#FFFFFF" />
+                    <Text style={styles.primaryBtnText}>Open Messages</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.sageBtn}
+                    onPress={() => {
+                      const label = title || selected?.defaultTitle || 'Playbook';
+                      openMailComposer(
+                        buildInviteEmailSubject(label),
+                        buildInviteEmailBody(label, createdShareUrl, note)
+                      );
                     }}
                   >
-                    <Ionicons name="send-outline" size={15} color={COLORS.inkPrimary} />
-                    <Text style={styles.secondaryBtnText}>
-                      {sendingInvites ? 'Sending...' : 'Send Invites'}
-                    </Text>
+                    <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
+                    <Text style={styles.primaryBtnText}>Open Email</Text>
                   </Pressable>
                 </View>
-              ) : null}
+              </View>
 
               <View style={[styles.footerRow, { flexWrap: 'wrap' }]}>
                 <Pressable style={styles.secondaryBtn} onPress={resetAndClose}>
                   <Text style={styles.secondaryBtnText}>Done</Text>
                 </Pressable>
-                <Pressable
-                  style={styles.secondaryBtn}
-                  onPress={() =>
-                    openSmsComposer(
-                      inviteResult?.invitedPhones || [],
-                      buildQuickSmsText(title || selected?.defaultTitle || 'Playbook', createdShareUrl, note)
-                    )
-                  }
-                >
-                  <Ionicons name="chatbubble-outline" size={15} color={COLORS.inkPrimary} />
-                  <Text style={styles.secondaryBtnText}>Text via SMS</Text>
-                </Pressable>
-                <Pressable style={styles.sageBtn} onPress={handleShareCreatedLink}>
-                  <Ionicons name="share-outline" size={16} color="#FFFFFF" />
-                  <Text style={styles.primaryBtnText}>Copy Link</Text>
+                <Pressable style={styles.secondaryBtn} onPress={handleShareCreatedLink}>
+                  <Ionicons name="share-outline" size={15} color={COLORS.inkPrimary} />
+                  <Text style={styles.secondaryBtnText}>Copy / Share Link</Text>
                 </Pressable>
               </View>
             </ScrollView>
@@ -577,6 +456,57 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                 <Text style={styles.urlText} selectable>
                   {`${getOrigin()}/share/${editingPlaybook.token}`}
                 </Text>
+              </View>
+
+              <View style={{ gap: 6 }}>
+                <Text style={styles.label}>Personal note to include (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={editNoteText}
+                  onChangeText={setEditNoteText}
+                  placeholder="e.g., Tap any open AM or PM spot to claim a day!"
+                  maxLength={200}
+                />
+              </View>
+
+              <View style={[styles.guideBox, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary }}>
+                  Invite from your default app
+                </Text>
+                <Text style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 17 }}>
+                  Opens your default Messages or Email app with the link pre-filled so you can pick contacts from your phone.
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                  <Pressable
+                    style={styles.primaryBtn}
+                    onPress={() =>
+                      openSmsComposer(
+                        [],
+                        buildQuickSmsText(
+                          editingPlaybook.label,
+                          `${getOrigin()}/share/${editingPlaybook.token}`,
+                          editNoteText
+                        )
+                      )
+                    }
+                  >
+                    <Ionicons name="chatbubble-outline" size={15} color="#FFFFFF" />
+                    <Text style={styles.primaryBtnText}>Open Messages</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.sageBtn}
+                    onPress={() => {
+                      const shareUrl = `${getOrigin()}/share/${editingPlaybook.token}`;
+                      openMailComposer(
+                        buildInviteEmailSubject(editingPlaybook.label),
+                        buildInviteEmailBody(editingPlaybook.label, shareUrl, editNoteText)
+                      );
+                    }}
+                  >
+                    <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
+                    <Text style={styles.primaryBtnText}>Open Email</Text>
+                  </Pressable>
+                </View>
               </View>
 
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -592,22 +522,6 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     </Text>
                   </Pressable>
                 )}
-                <Pressable
-                  style={styles.secondaryBtn}
-                  onPress={() =>
-                    openSmsComposer(
-                      editInviteResult?.invitedPhones || [],
-                      buildQuickSmsText(
-                        editingPlaybook.label,
-                        `${getOrigin()}/share/${editingPlaybook.token}`,
-                        editNoteText
-                      )
-                    )
-                  }
-                >
-                  <Ionicons name="chatbubble-outline" size={14} color={COLORS.inkPrimary} />
-                  <Text style={styles.secondaryBtnText}>Text via SMS</Text>
-                </Pressable>
                 <Pressable
                   style={styles.secondaryBtn}
                   onPress={async () => {
@@ -646,107 +560,6 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                   </View>
                 </View>
               )}
-
-              {editingPlaybook.isAdmin && (
-                <View style={{ gap: 8, paddingTop: 4 }}>
-                  <Text style={styles.label}>Invite people by email (comma-separated)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={editEmailsText}
-                    onChangeText={setEditEmailsText}
-                    placeholder="e.g., sarah@gmail.com, coach@oakridge.edu"
-                    autoCapitalize="none"
-                  />
-                  <Text style={styles.label}>Invite people by SMS / phone (comma-separated)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={editPhonesText}
-                    onChangeText={setEditPhonesText}
-                    placeholder="e.g., (313) 555-0199, (248) 555-0123"
-                  />
-                  <Text style={styles.label}>Personal note (optional)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={editNoteText}
-                    onChangeText={setEditNoteText}
-                    placeholder="e.g., Tap any open AM or PM spot to claim a day!"
-                    maxLength={200}
-                  />
-                  <Pressable
-                    style={[
-                      styles.primaryBtn,
-                      ((!editEmailsText.trim() && !editPhonesText.trim()) || sendingInvites) && { opacity: 0.6 },
-                    ]}
-                    disabled={(!editEmailsText.trim() && !editPhonesText.trim()) || sendingInvites}
-                    onPress={async () => {
-                      const sent = await sendInvitesForToken(
-                        editingPlaybook.token,
-                        editEmailsText,
-                        editPhonesText,
-                        editNoteText
-                      );
-                      if (sent) {
-                        setEditInviteResult(sent);
-                        setEditEmailsText('');
-                        setEditPhonesText('');
-                      }
-                    }}
-                  >
-                    <Ionicons name="send-outline" size={15} color="#FFFFFF" />
-                    <Text style={styles.primaryBtnText}>
-                      {sendingInvites ? 'Sending...' : 'Send Email / SMS Invites'}
-                    </Text>
-                  </Pressable>
-                </View>
-              )}
-
-              {editInviteResult && (
-                <View style={[styles.guideBox, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
-                  {editInviteResult.invited.length > 0 && (
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.sage }}>
-                      {editInviteResult.deliveryMode === 'email_sent'
-                        ? `Sent email invites to ${editInviteResult.invited.join(', ')}`
-                        : `Ready to email ${editInviteResult.invited.join(', ')}`}
-                    </Text>
-                  )}
-                  {editInviteResult.invitedPhones && editInviteResult.invitedPhones.length > 0 && (
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.sage }}>
-                      {editInviteResult.smsDeliveryMode === 'sms_sent'
-                        ? `Sent SMS invites to ${editInviteResult.invitedPhones.join(', ')}`
-                        : `Ready to text ${editInviteResult.invitedPhones.join(', ')}`}
-                    </Text>
-                  )}
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-                    {editInviteResult.deliveryMode === 'mailto_fallback' && editInviteResult.mailtoUrl ? (
-                      <Pressable
-                        style={styles.primaryBtn}
-                        onPress={() => openNativeUri(editInviteResult.mailtoUrl)}
-                      >
-                        <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
-                        <Text style={styles.primaryBtnText}>Open Email App</Text>
-                      </Pressable>
-                    ) : null}
-                    {editInviteResult.smsDeliveryMode === 'sms_fallback' && editInviteResult.smsUrl ? (
-                      <Pressable
-                        style={styles.primaryBtn}
-                        onPress={() =>
-                          openSmsComposer(
-                            editInviteResult.invitedPhones || [],
-                            buildQuickSmsText(
-                              editingPlaybook.label,
-                              `${getOrigin()}/share/${editingPlaybook.token}`,
-                              editNoteText
-                            )
-                          )
-                        }
-                      >
-                        <Ionicons name="chatbubble-outline" size={15} color="#FFFFFF" />
-                        <Text style={styles.primaryBtnText}>Open Messages (SMS)</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                </View>
-              )}
             </ScrollView>
           ) : !selected && modalTab === 'manage' ? (
             <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={styles.grid}>
@@ -763,7 +576,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                   </View>
                   <View style={styles.guideStepsRow}>
                     <Text style={styles.guideStepText}>
-                      <Text style={{ fontWeight: '700' }}>1. Invite anytime:</Text> Tap any Playbook below to invite more neighbors by Email or SMS.
+                      <Text style={{ fontWeight: '700' }}>1. Invite anytime:</Text> Tap any Playbook below to launch your default Messages or Email app with the link ready to send.
                     </Text>
                     <Text style={styles.guideStepText}>
                       <Text style={{ fontWeight: '700' }}>2. Extend in 1 tap:</Text> Organizers & Co-Organizers can add +2 fresh weeks without re-entering riders.
@@ -794,9 +607,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     style={styles.tplCard}
                     onPress={() => {
                       setEditingPlaybook(pb);
-                      setEditEmailsText('');
                       setEditNoteText('');
-                      setEditInviteResult(null);
                     }}
                   >
                     <View style={styles.tplIcon}>
@@ -805,7 +616,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     <View style={{ flex: 1 }}>
                       <Text style={styles.tplName}>{pb.label}</Text>
                       <Text style={styles.tplTagline}>
-                        {pb.invitedEmails.length} invited · {pb.memberCount} {pb.memberCount === 1 ? 'member' : 'members'} · Tap to invite or extend
+                        {pb.memberCount} {pb.memberCount === 1 ? 'member' : 'members'} · Tap to message, email, or extend
                       </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={16} color={COLORS.inkMuted} />
@@ -1050,31 +861,11 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                 <View style={{ flex: 1 }}>
                   <Text style={styles.toggleTitle}>Create scoped Magic Link</Text>
                   <Text style={styles.toggleSub}>
-                    Only shows this playbook to {selected.shareAudience.toLowerCase()} — hides all other family plans.
+                    Only shows this playbook to {selected.shareAudience.toLowerCase()} — hides all other family plans. Next, launch your default Messages or Email app to pick contacts directly.
                   </Text>
                 </View>
                 <Switch value={createScopedLink} onValueChange={setCreateScopedLink} />
               </View>
-
-              {createScopedLink && (
-                <View style={{ gap: 6 }}>
-                  <Text style={styles.label}>Invite people by email now (optional, comma-separated)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={inviteEmailsText}
-                    onChangeText={setInviteEmailsText}
-                    placeholder="e.g., sarah@gmail.com, mike@yahoo.com"
-                    autoCapitalize="none"
-                  />
-                  <Text style={styles.label}>Invite people by SMS / phone now (optional)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={invitePhonesText}
-                    onChangeText={setInvitePhonesText}
-                    placeholder="e.g., (313) 555-0199, (248) 555-0123"
-                  />
-                </View>
-              )}
 
               {previewPlan && (
                 <View style={styles.previewPill}>
@@ -1218,6 +1009,10 @@ const styles = StyleSheet.create({
   },
   primaryBtnText: { color: COLORS.onPrimary, fontSize: 13, fontWeight: '700', fontFamily: FONTS.body },
   secondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
     backgroundColor: COLORS.surface,

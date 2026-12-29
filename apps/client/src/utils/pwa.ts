@@ -1,7 +1,7 @@
 import { Linking, Platform } from 'react-native';
-import { buildSmsUri, isIOSUserAgent } from './smsUri';
+import { buildMailtoUri, buildSmsUri, isIOSUserAgent } from './smsUri';
 
-export { buildSmsUri, isIOSUserAgent };
+export { buildMailtoUri, buildSmsUri, isIOSUserAgent };
 
 /**
  * Registers the ChaosHQ Service Worker on web for offline shell caching
@@ -61,6 +61,15 @@ export function openSmsComposer(phones: string[], body: string): void {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
   const touchPoints = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0;
   const uri = buildSmsUri(phones, body, isIOSUserAgent(ua, touchPoints));
+  openNativeUri(uri);
+}
+
+/**
+ * Opens the device's default Email app pre-filled with subject and body,
+ * leaving recipients empty by default so the user can pick contacts from their app.
+ */
+export function openMailComposer(subject: string, body: string, recipients: string[] = []): void {
+  const uri = buildMailtoUri(recipients, subject, body);
   openNativeUri(uri);
 }
 

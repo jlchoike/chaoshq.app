@@ -51,7 +51,7 @@ export const WELCOME_STEPS: WelcomeStep[] = [
     id: 'playbooks',
     title: 'Start in 30 Seconds with Playbooks',
     body: 'Pick a Family Playbook — like School Carpool, Sports Season, Sitter Night, or Meal Train — to auto-build runs, AM/PM riders, and Who’s On It? spots in one tap.',
-    highlight: 'Invite neighbors by Email or native Phone Messages (SMS) right during setup — or open "My Playbooks" anytime to invite more people and extend runs by +2 weeks.',
+    highlight: 'Create your Playbook, then tap Messages or Email to launch your default app and pick contacts directly — or open "My Playbooks" anytime to share again and extend runs by +2 weeks.',
     targetTab: 'day',
     icon: 'sparkles-outline',
   },
