@@ -433,7 +433,7 @@ export function getScreenMicroHint(tab: NavTab, mode: GuideMode): ScreenMicroHin
   if (tab === 'paper') {
     return {
       icon: 'print-outline',
-      text: 'Print 7 days for the fridge, jot changes by hand, then snap a photo back into your Inbox.',
+      text: 'Print it → Write with a pen → Snap it back in — or scan a wall calendar, school schedule, or lunch order.',
     };
   }
   return {

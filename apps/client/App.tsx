@@ -244,7 +244,7 @@ function AuthenticatedApp() {
     styleEl.textContent = `
       @media print {
         body { background: #ffffff !important; }
-        #top-header, #mobile-nav, #preview-banner, #preview-overlay, #install-banner, #offline-banner, #quick-scan-fab, #quick-start-overlay, #quick-start-modal, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #screen-guide-overlay, #toast-bar {
+        #top-header, #mobile-nav, #preview-banner, #preview-overlay, #install-banner, #offline-banner, #quick-scan-fab, #quick-start-overlay, #quick-start-modal, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #paper-no-print-toolbar, #paper-no-print-frame-header, #screen-guide-overlay, #toast-bar {
           display: none !important;
         }
       }
@@ -300,7 +300,7 @@ function AuthenticatedApp() {
     { id: 'week', label: 'Week', icon: 'calendar-outline' },
     { id: 'month', label: 'Month', icon: 'grid-outline' },
     { id: 'triage', label: 'Inbox', icon: 'mail-unread-outline', badge: pendingTriageCount },
-    { id: 'paper', label: 'Fridge Sheet', icon: 'document-text-outline' },
+    { id: 'paper', label: 'Paper', icon: 'print-outline' },
     { id: 'reminders', label: 'Heads-Up', icon: 'notifications-outline' },
   ];
 
@@ -578,6 +578,15 @@ function AuthenticatedApp() {
           <PaperBridgeScreen
             selectedDate={selectedDate}
             events={household.events}
+            tasks={household.tasks}
+            pendingInboxCount={pendingTriageCount}
+            familyLabel={
+              household.user?.displayName
+                ? `${household.user.displayName.split(' ').slice(-1)[0]} Family`
+                : 'Sample Family'
+            }
+            onJumpToInbox={() => setActiveTab('triage')}
+            onToast={showToast}
             onIngestPaperNote={household.ingestRaw}
             onIngestPaperPhoto={household.ingestPhoto}
           />

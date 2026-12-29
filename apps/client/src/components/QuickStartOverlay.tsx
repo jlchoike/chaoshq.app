@@ -81,12 +81,12 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
     },
     {
       id: 'fridge-sheet',
-      icon: 'document-text-outline',
+      icon: 'print-outline',
       accent: COLORS.triage,
       bg: COLORS.triageBg,
-      title: 'Print a Weekly Fridge Sheet',
-      detail: 'Put a clean 7-day plan on your fridge, jot handwritten changes, and snap them back in.',
-      cta: 'Print Fridge Sheet',
+      title: 'Bridge Paper & Fridge',
+      detail: 'Print a weekly Fridge Sheet, or snap your wall calendar, school schedule, or lunch order into Inbox.',
+      cta: 'Open Paper & Fridge',
       onPress: onJumpToPaper,
     },
     isSignedIn
