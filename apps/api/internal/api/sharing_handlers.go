@@ -141,6 +141,43 @@ func (s *Server) handleCreateMagicLink(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleUpdateMagicLinkPermission(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	token := strings.TrimSpace(r.PathValue("token"))
+	if token == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "missing share token"})
+		return
+	}
+	var body struct {
+		Permission string `json:"permission"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+	switch body.Permission {
+	case "view_only", "claim_logistics", "propose_changes":
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "permission must be view_only, claim_logistics, or propose_changes"})
+		return
+	}
+	updated, err := s.Store.UpdateMagicLinkPermission(r.Context(), token, uid, body.Permission)
+	if err != nil {
+		statusCode := http.StatusInternalServerError
+		if errors.Is(err, store.ErrMagicLinkNotFound) {
+			statusCode = http.StatusNotFound
+		} else if strings.Contains(err.Error(), "forbidden") {
+			statusCode = http.StatusForbidden
+		}
+		writeJSON(w, statusCode, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "link": updated})
+}
+
 func (s *Server) loadValidMagicLink(w http.ResponseWriter, r *http.Request) (models.MagicLink, bool) {
 	if s.Store == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "service store not initialized"})

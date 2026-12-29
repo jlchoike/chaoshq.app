@@ -46,6 +46,7 @@ type HouseholdStore interface {
 	CreateMagicLink(ctx context.Context, link models.MagicLink) error
 	ListMagicLinks(ctx context.Context, ownerID string) ([]models.MagicLink, error)
 	GetMagicLink(ctx context.Context, token string) (models.MagicLink, error)
+	UpdateMagicLinkPermission(ctx context.Context, token, actorUID, permission string) (models.MagicLink, error)
 	UpdateEventChips(ctx context.Context, ownerID, eventID string, chips []models.LogisticsChip, updatedAt string) error
 	UpdateEventRiders(ctx context.Context, ownerID, eventID string, riders []models.RiderStatus, updatedAt string) error
 	CreateEvent(ctx context.Context, ev models.HouseholdEvent) (string, error)
@@ -441,6 +442,40 @@ func (s *FirestoreStore) GetMagicLink(ctx context.Context, token string) (models
 		return models.MagicLink{}, err
 	}
 	ml.Token = snap.Ref.ID
+	return ml, nil
+}
+
+func (s *FirestoreStore) UpdateMagicLinkPermission(ctx context.Context, token, actorUID, permission string) (models.MagicLink, error) {
+	if s.client == nil {
+		return models.MagicLink{}, errors.New("firestore client is nil")
+	}
+	trimmedToken := strings.TrimSpace(token)
+	ml, err := s.GetMagicLink(ctx, trimmedToken)
+	if err != nil {
+		return models.MagicLink{}, err
+	}
+	allowed := ml.OwnerID == actorUID
+	if !allowed {
+		if g, gErr := s.GetSharedGroup(ctx, trimmedToken); gErr == nil {
+			for _, id := range g.AdminUIDs {
+				if id == actorUID {
+					allowed = true
+					break
+				}
+			}
+		}
+	}
+	if !allowed {
+		return models.MagicLink{}, errors.New("forbidden: only the organizer or a co-organizer can change link access")
+	}
+	ml.Permission = permission
+	if _, err := s.client.Collection("magic_links").Doc(trimmedToken).Set(ctx, ml); err != nil {
+		return models.MagicLink{}, err
+	}
+	if g, gErr := s.GetSharedGroup(ctx, trimmedToken); gErr == nil {
+		g.Permission = permission
+		_, _ = s.client.Collection("shared_groups").Doc(trimmedToken).Set(ctx, g)
+	}
 	return ml, nil
 }
 

@@ -67,6 +67,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/household/join", s.handleJoinHousehold)
 	mux.HandleFunc("GET /v1/magic-links", s.handleListMagicLinks)
 	mux.HandleFunc("POST /v1/magic-links", s.handleCreateMagicLink)
+	mux.HandleFunc("PATCH /v1/magic-links/{token}", s.handleUpdateMagicLinkPermission)
 	mux.HandleFunc("GET /v1/share/{token}", s.handleShareView)
 	mux.HandleFunc("POST /v1/share/{token}/chips/{chipId}/claim", s.handleShareClaimChip)
 	mux.HandleFunc("POST /v1/share/{token}/chips/claim-recurring", s.handleShareClaimRecurring)

@@ -175,6 +175,36 @@ func (f *fakeStore) GetMagicLink(_ context.Context, token string) (models.MagicL
 	return ml, nil
 }
 
+func (f *fakeStore) UpdateMagicLinkPermission(_ context.Context, token, actorUID, permission string) (models.MagicLink, error) {
+	ml, ok := f.magicLinks[token]
+	if !ok {
+		return models.MagicLink{}, store.ErrMagicLinkNotFound
+	}
+	allowed := ml.OwnerID == actorUID
+	if !allowed && f.sharedGroups != nil {
+		if g, ok := f.sharedGroups[token]; ok {
+			for _, id := range g.AdminUIDs {
+				if id == actorUID {
+					allowed = true
+					break
+				}
+			}
+		}
+	}
+	if !allowed {
+		return models.MagicLink{}, errors.New("forbidden: only the organizer or a co-organizer can change link access")
+	}
+	ml.Permission = permission
+	f.magicLinks[token] = ml
+	if f.sharedGroups != nil {
+		if g, ok := f.sharedGroups[token]; ok {
+			g.Permission = permission
+			f.sharedGroups[token] = g
+		}
+	}
+	return ml, nil
+}
+
 func (f *fakeStore) UpdateEventChips(_ context.Context, _ string, eventID string, chips []models.LogisticsChip, updatedAt string) error {
 	for i := range f.events {
 		if f.events[i].ID == eventID {
@@ -945,6 +975,54 @@ func TestHandleGetConfig(t *testing.T) {
 	}
 	if body.VapidPublicKey != "BVapidKey123" {
 		t.Fatalf("vapidPublicKey = %q", body.VapidPublicKey)
+	}
+}
+
+func TestUpdateMagicLinkPermission(t *testing.T) {
+	st := &fakeStore{
+		magicLinks: map[string]models.MagicLink{
+			"tok-perm": {
+				Token:      "tok-perm",
+				OwnerID:    "user-1",
+				Label:      "School Carpool",
+				Permission: "propose_changes",
+				GroupTag:   "playbook:school_carpool:1",
+				ExpiresAt:  "2027-06-01T00:00:00Z",
+			},
+		},
+	}
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	srv := newTestServer(fakeVerifier{uid: "user-1"}, st, now)
+
+	// Owner updates permission to view_only
+	req := httptest.NewRequest(http.MethodPatch, "/v1/magic-links/tok-perm", bytes.NewBufferString(`{"permission":"view_only"}`))
+	req.Header.Set("Authorization", "Bearer good")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if st.magicLinks["tok-perm"].Permission != "view_only" {
+		t.Fatalf("expected view_only, got %s", st.magicLinks["tok-perm"].Permission)
+	}
+
+	// Invalid permission rejected
+	badReq := httptest.NewRequest(http.MethodPatch, "/v1/magic-links/tok-perm", bytes.NewBufferString(`{"permission":"admin"}`))
+	badReq.Header.Set("Authorization", "Bearer good")
+	badRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid permission, got %d", badRec.Code)
+	}
+
+	// Non-owner rejected with 403
+	srv = newTestServer(fakeVerifier{uid: "stranger"}, st, now)
+	forbidReq := httptest.NewRequest(http.MethodPatch, "/v1/magic-links/tok-perm", bytes.NewBufferString(`{"permission":"claim_logistics"}`))
+	forbidReq.Header.Set("Authorization", "Bearer good")
+	forbidRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(forbidRec, forbidReq)
+	if forbidRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-owner, got %d: %s", forbidRec.Code, forbidRec.Body.String())
 	}
 }
 

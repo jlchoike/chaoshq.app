@@ -21,18 +21,50 @@ import {
   getPlaybookById,
   type GeneratedPlaybookPlan,
   type PlaybookId,
+  type PlaybookPermission,
   type PlaybookTemplate,
 } from '../services/playbooks';
 import { openMailComposer, openSmsComposer, shareOrCopyText } from '../utils/pwa';
 
+interface PlaybookMember {
+  uid: string;
+  name: string;
+  email: string;
+  role: 'organizer' | 'co_organizer' | 'member';
+}
+
 interface ActivePlaybookItem {
   token: string;
+  ownerId: string;
   label: string;
   groupTag?: string;
-  permission: 'view_only' | 'claim_logistics' | 'propose_changes';
+  permission: PlaybookPermission;
   isAdmin: boolean;
   invitedEmails: { email: string; deliveryMode: string; sentAt: string }[];
+  members: PlaybookMember[];
   memberCount: number;
+}
+
+const LINK_ACCESS_OPTIONS: { id: PlaybookPermission; label: string; hint: string }[] = [
+  {
+    id: 'view_only',
+    label: 'View only',
+    hint: 'External guests can view the schedule only — no claims or edits.',
+  },
+  {
+    id: 'claim_logistics',
+    label: 'Participant',
+    hint: 'External guests can claim Who’s On It? spots with no login.',
+  },
+  {
+    id: 'propose_changes',
+    label: 'Pitch in & suggest',
+    hint: 'Can claim spots, toggle riders, and suggest swaps or updates.',
+  },
+];
+
+function getAccessOption(perm: PlaybookPermission) {
+  return LINK_ACCESS_OPTIONS.find((o) => o.id === perm) || LINK_ACCESS_OPTIONS[1];
 }
 
 interface PlaybookModalProps {
@@ -82,13 +114,14 @@ function buildInviteEmailBody(label: string, shareUrl: string, personalNote?: st
 }
 
 /**
- * Family Playbooks gallery, creation wizard, and Edit & Invite manager:
+ * Family Playbooks gallery, creation wizard, and Edit & Share manager:
  * - Tab 1 ("New Playbook"): Highlights the Top 3 Playbooks upfront, hides the
- *   other 5 under "More ideas to organize around" with 1-tap kickstart, supports
- *   opening directly into a chosen template via initialTemplateId, and launches
- *   your default Messages or Email app to invite contacts directly.
- * - Tab 2 ("My Playbooks"): Share active playbooks via Messages, Email, or
- *   Copy Link, and extend schedules by +2 weeks anytime.
+ *   other 5 under "More ideas to organize around", lets you choose external link
+ *   access (View only / Participant / Pitch in & suggest), and launches your
+ *   default Email or Messages app to pick contacts directly.
+ * - Tab 2 ("My Playbooks"): Change link access, promote joined participants to
+ *   Co-Organizers (shared owners), share via Email/Text/Copy Link, and extend
+ *   schedules by +2 weeks anytime.
  */
 export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   visible,
@@ -114,15 +147,18 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   const [afternoonRidersText, setAfternoonRidersText] = useState('Maya, Leo, Sam');
   const [note, setNote] = useState('');
   const [createScopedLink, setCreateScopedLink] = useState(true);
+  const [linkPermission, setLinkPermission] = useState<PlaybookPermission>('propose_changes');
   const [launching, setLaunching] = useState(false);
   const [createdShareUrl, setCreatedShareUrl] = useState<string | null>(null);
 
-  // Active Playbooks (Edit & Invite tab)
+  // Active Playbooks (Edit & Share tab)
   const [activePlaybooks, setActivePlaybooks] = useState<ActivePlaybookItem[]>([]);
   const [loadingActive, setLoadingActive] = useState(false);
   const [editingPlaybook, setEditingPlaybook] = useState<ActivePlaybookItem | null>(null);
   const [editNoteText, setEditNoteText] = useState('');
   const [extendingToken, setExtendingToken] = useState<string | null>(null);
+  const [updatingPermToken, setUpdatingPermToken] = useState<string | null>(null);
+  const [busyMemberUid, setBusyMemberUid] = useState<string | null>(null);
 
   const featuredPlaybooks = useMemo(() => getFeaturedPlaybooks(), []);
   const morePlaybookIdeas = useMemo(() => getMorePlaybookIdeas(), []);
@@ -146,7 +182,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
         fetch('/v1/shared-groups', { headers: { Authorization: `Bearer ${idToken}` } }),
       ]);
       const links = mlRes.ok
-        ? (((await mlRes.json()) as { links?: { token: string; label: string; groupTag?: string; permission: ActivePlaybookItem['permission'] }[] }).links || [])
+        ? (((await mlRes.json()) as { links?: { token: string; label: string; groupTag?: string; permission: PlaybookPermission }[] }).links || [])
         : [];
       const groups = sgRes.ok
         ? (((await sgRes.json()) as {
@@ -155,9 +191,9 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
               ownerId: string;
               label: string;
               groupTag?: string;
-              permission: ActivePlaybookItem['permission'];
+              permission: PlaybookPermission;
               adminUids?: string[];
-              members?: { uid: string }[];
+              members?: PlaybookMember[];
               invitedEmails?: { email: string; deliveryMode: string; sentAt: string }[];
             }[];
           }).groups || [])
@@ -167,24 +203,29 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
       for (const l of links) {
         byToken.set(l.token, {
           token: l.token,
+          ownerId: user.uid,
           label: l.label,
           groupTag: l.groupTag,
           permission: l.permission,
           isAdmin: true,
           invitedEmails: [],
+          members: [],
           memberCount: 1,
         });
       }
       for (const g of groups) {
         const isAdmin = g.ownerId === user.uid || (g.adminUids || []).includes(user.uid);
+        const members = g.members || [];
         byToken.set(g.token, {
           token: g.token,
+          ownerId: g.ownerId,
           label: g.label,
           groupTag: g.groupTag,
           permission: g.permission || 'claim_logistics',
           isAdmin,
           invitedEmails: g.invitedEmails || [],
-          memberCount: (g.members || []).length || 1,
+          members,
+          memberCount: members.length || 1,
         });
       }
       const list = Array.from(byToken.values());
@@ -227,6 +268,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
     setAfternoonRidersText('Maya, Leo, Sam');
     setNote('');
     setCreateScopedLink(true);
+    setLinkPermission(tpl.defaultPermission);
     setCreatedShareUrl(null);
   };
 
@@ -255,17 +297,20 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
     if (!selected || launching) return;
     setLaunching(true);
     try {
-      const plan = generatePlaybookPlan(selected.id, {
-        title,
-        location,
-        startDate,
-        weeks: Number(weeks) || selected.defaultWeeks,
-        note,
-        morningTime,
-        afternoonTime,
-        morningRiders: parseRiderNames(morningRidersText),
-        afternoonRiders: parseRiderNames(afternoonRidersText),
-      });
+      const plan = {
+        ...generatePlaybookPlan(selected.id, {
+          title,
+          location,
+          startDate,
+          weeks: Number(weeks) || selected.defaultWeeks,
+          note,
+          morningTime,
+          afternoonTime,
+          morningRiders: parseRiderNames(morningRidersText),
+          afternoonRiders: parseRiderNames(afternoonRidersText),
+        }),
+        permission: linkPermission,
+      };
       const res = await onLaunchPlaybook(plan, createScopedLink);
       if (res?.sharePath) {
         setCreatedShareUrl(`${getOrigin()}${res.sharePath}`);
@@ -309,6 +354,72 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
       onToast(`Extended "${pb.label}" by 2 weeks (${body.createdCount || 0} open runs added).`);
     } finally {
       setExtendingToken(null);
+    }
+  };
+
+  const handleUpdatePermission = async (pb: ActivePlaybookItem, nextPerm: PlaybookPermission) => {
+    if (!user || updatingPermToken || pb.permission === nextPerm) return;
+    setUpdatingPermToken(pb.token);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/v1/magic-links/${encodeURIComponent(pb.token)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ permission: nextPerm }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        onToast(body.error || 'Could not update link access.');
+        return;
+      }
+      setActivePlaybooks((prev) =>
+        prev.map((item) => (item.token === pb.token ? { ...item, permission: nextPerm } : item))
+      );
+      setEditingPlaybook((cur) => (cur && cur.token === pb.token ? { ...cur, permission: nextPerm } : cur));
+      onToast(`Link access updated to ${getAccessOption(nextPerm).label}.`);
+    } finally {
+      setUpdatingPermToken(null);
+    }
+  };
+
+  const handleToggleCoOrganizer = async (pb: ActivePlaybookItem, targetUid: string, promote: boolean) => {
+    if (!user || busyMemberUid) return;
+    setBusyMemberUid(targetUid);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/v1/shared-groups/${encodeURIComponent(pb.token)}/co-organizer`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ targetUid, promote }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        group?: { members?: PlaybookMember[] };
+        error?: string;
+      };
+      if (!res.ok) {
+        onToast(body.error || 'Could not update role.');
+        return;
+      }
+      const nextMembers = body.group?.members || pb.members.map((m) =>
+        m.uid === targetUid ? { ...m, role: promote ? ('co_organizer' as const) : ('member' as const) } : m
+      );
+      setActivePlaybooks((prev) =>
+        prev.map((item) =>
+          item.token === pb.token ? { ...item, members: nextMembers, memberCount: nextMembers.length || 1 } : item
+        )
+      );
+      setEditingPlaybook((cur) =>
+        cur && cur.token === pb.token ? { ...cur, members: nextMembers, memberCount: nextMembers.length || 1 } : cur
+      );
+      onToast(promote ? 'Promoted to Co-Organizer (shared owner)!' : 'Changed back to Participant.');
+    } finally {
+      setBusyMemberUid(null);
     }
   };
 
@@ -394,10 +505,16 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
           )}
 
           {createdShareUrl ? (
-            <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 12, marginTop: 4 }}>
+            <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={{ gap: 12, marginTop: 4 }}>
               <Text style={styles.subtitle}>
-                Your runs and Who's On It? spots are on the calendar. Invite {selected?.shareAudience.toLowerCase()} by email or text — they'll only see this playbook.
+                Your runs and Who's On It? spots are on the calendar. Anyone with this link sees only this playbook — never your other family plans.
               </Text>
+              <View style={styles.accessBadge}>
+                <Ionicons name="shield-checkmark-outline" size={14} color={COLORS.sage} />
+                <Text style={styles.accessBadgeText}>
+                  Link access: {getAccessOption(linkPermission).label} · External guests (not shared owners)
+                </Text>
+              </View>
               <View style={styles.urlBox}>
                 <Text style={styles.urlText} selectable>
                   {createdShareUrl}
@@ -452,31 +569,57 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
               </Pressable>
             </ScrollView>
           ) : editingPlaybook ? (
-            <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={{ gap: 12 }}>
+            <ScrollView style={{ maxHeight: 500 }} contentContainerStyle={{ gap: 12 }}>
               <View style={styles.urlBox}>
                 <Text style={styles.urlText} selectable>
                   {`${getOrigin()}/share/${editingPlaybook.token}`}
                 </Text>
               </View>
 
-              <View style={{ gap: 6 }}>
-                <Text style={styles.label}>Personal note to include (optional)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={editNoteText}
-                  onChangeText={setEditNoteText}
-                  placeholder="e.g., Tap any open AM or PM spot to claim a day!"
-                  maxLength={200}
-                />
+              {/* Link access level (External / Participant / Pitch in & suggest) */}
+              <View style={styles.accessCard}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <Text style={styles.toggleTitle}>Link access (external guests)</Text>
+                  <Text style={styles.accessMicroTag}>Not shared owners</Text>
+                </View>
+                <View style={styles.accessPillRow}>
+                  {LINK_ACCESS_OPTIONS.map((opt) => {
+                    const active = editingPlaybook.permission === opt.id;
+                    return (
+                      <Pressable
+                        key={opt.id}
+                        style={[
+                          styles.accessPill,
+                          active && styles.accessPillActive,
+                          (!editingPlaybook.isAdmin || updatingPermToken === editingPlaybook.token) && { opacity: 0.7 },
+                        ]}
+                        disabled={!editingPlaybook.isAdmin || updatingPermToken === editingPlaybook.token}
+                        onPress={() => handleUpdatePermission(editingPlaybook, opt.id)}
+                      >
+                        <Text
+                          style={[styles.accessPillText, active && styles.accessPillTextActive]}
+                          numberOfLines={1}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.toggleSub}>{getAccessOption(editingPlaybook.permission).hint}</Text>
               </View>
 
               <View style={[styles.guideBox, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
                 <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary }}>
                   Share from your default app
                 </Text>
-                <Text style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 17 }}>
-                  Opens your default Email or Messages app with the link pre-filled so you can pick contacts from your phone.
-                </Text>
+                <TextInput
+                  style={[styles.input, { backgroundColor: COLORS.surface }]}
+                  value={editNoteText}
+                  onChangeText={setEditNoteText}
+                  placeholder="Optional note (e.g., Tap any open spot to claim a day!)"
+                  maxLength={200}
+                />
                 <View style={styles.shareActionRow}>
                   <Pressable
                     style={[styles.primaryBtn, styles.shareActionBtn]}
@@ -522,6 +665,51 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     <Text style={styles.shareActionSecondaryText} numberOfLines={1}>Copy Link</Text>
                   </Pressable>
                 </View>
+              </View>
+
+              {/* People & Shared Owners (Co-Organizers) */}
+              <View style={styles.accessCard}>
+                <Text style={styles.toggleTitle}>People & Shared Owners</Text>
+                {editingPlaybook.members.filter((m) => m.uid !== editingPlaybook.ownerId).length === 0 ? (
+                  <Text style={styles.toggleSub}>
+                    People with the link stay external guests. Anyone who signs in and taps "Add to My Board" appears here so you can promote them to Co-Organizer (shared owner) anytime.
+                  </Text>
+                ) : (
+                  <View style={{ gap: 8, marginTop: 2 }}>
+                    {editingPlaybook.members.map((m) => {
+                      const isOwner = m.uid === editingPlaybook.ownerId || m.role === 'organizer';
+                      const isCoOrg = m.role === 'co_organizer';
+                      const canToggle = editingPlaybook.isAdmin && !isOwner && m.uid !== user?.uid;
+                      return (
+                        <View key={m.uid} style={styles.memberRow}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 13, fontWeight: '600', color: COLORS.inkPrimary }}>
+                              {m.name || m.email || 'Participant'}
+                            </Text>
+                            <Text style={{ fontSize: 11, color: isCoOrg || isOwner ? COLORS.sage : COLORS.inkMuted, fontWeight: '600' }}>
+                              {isOwner ? 'Owner' : isCoOrg ? 'Co-Organizer (Shared Owner)' : 'Participant'}
+                            </Text>
+                          </View>
+                          {canToggle && (
+                            <Pressable
+                              style={[
+                                styles.roleToggleBtn,
+                                isCoOrg && { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder },
+                                busyMemberUid === m.uid && { opacity: 0.6 },
+                              ]}
+                              disabled={busyMemberUid === m.uid}
+                              onPress={() => handleToggleCoOrganizer(editingPlaybook, m.uid, !isCoOrg)}
+                            >
+                              <Text style={[styles.roleToggleBtnText, isCoOrg && { color: COLORS.sage }]}>
+                                {isCoOrg ? 'Set Participant' : 'Make Co-Organizer'}
+                              </Text>
+                            </Pressable>
+                          )}
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
               </View>
 
               {editingPlaybook.isAdmin && (
@@ -860,14 +1048,47 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                 maxLength={400}
               />
 
-              <View style={styles.toggleBox}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.toggleTitle}>Create scoped Magic Link</Text>
-                  <Text style={styles.toggleSub}>
-                    Only shows this playbook to {selected.shareAudience.toLowerCase()} — hides all other family plans. Next, launch your default Messages or Email app to pick contacts directly.
-                  </Text>
+              <View style={[styles.toggleBox, { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.toggleTitle}>Create scoped Magic Link</Text>
+                    <Text style={styles.toggleSub}>
+                      Only shows this playbook to {selected.shareAudience.toLowerCase()} — hides all other family plans.
+                    </Text>
+                  </View>
+                  <Switch value={createScopedLink} onValueChange={setCreateScopedLink} />
                 </View>
-                <Switch value={createScopedLink} onValueChange={setCreateScopedLink} />
+
+                {createScopedLink && (
+                  <View style={{ gap: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: COLORS.sageBorder }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <Text style={styles.label}>Who gets this link can:</Text>
+                      <Text style={styles.accessMicroTag}>Not shared owners</Text>
+                    </View>
+                    <View style={styles.accessPillRow}>
+                      {LINK_ACCESS_OPTIONS.map((opt) => {
+                        const active = linkPermission === opt.id;
+                        return (
+                          <Pressable
+                            key={opt.id}
+                            style={[styles.accessPill, active && styles.accessPillActive]}
+                            onPress={() => setLinkPermission(opt.id)}
+                          >
+                            <Text
+                              style={[styles.accessPillText, active && styles.accessPillTextActive]}
+                              numberOfLines={1}
+                            >
+                              {opt.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    <Text style={styles.toggleSub}>
+                      {getAccessOption(linkPermission).hint} You stay the only owner — promote a Co-Organizer anytime in My Playbooks.
+                    </Text>
+                  </View>
+                )}
               </View>
 
               {previewPlan && (
@@ -1219,5 +1440,95 @@ const styles = StyleSheet.create({
     color: COLORS.inkPrimary,
     fontSize: 12,
     fontWeight: '600',
+  },
+  accessBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.sageBg,
+    borderWidth: 1,
+    borderColor: COLORS.sageBorder,
+    borderRadius: RADII.control,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  accessBadgeText: {
+    flex: 1,
+    fontFamily: FONTS.body,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.sage,
+  },
+  accessCard: {
+    backgroundColor: COLORS.canvas,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: RADII.control,
+    padding: 12,
+    gap: 7,
+  },
+  accessMicroTag: {
+    fontFamily: FONTS.body,
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.sage,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.sageBorder,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADII.full,
+  },
+  accessPillRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  accessPill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    borderRadius: RADII.control,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+  },
+  accessPillActive: {
+    backgroundColor: COLORS.inkPrimary,
+    borderColor: COLORS.inkPrimary,
+  },
+  accessPillText: {
+    fontFamily: FONTS.body,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  accessPillTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  memberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingVertical: 6,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderSubtle,
+  },
+  roleToggleBtn: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    borderRadius: RADII.full,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  roleToggleBtnText: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
   },
 });
