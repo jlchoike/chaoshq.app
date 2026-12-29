@@ -1,0 +1,99 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"cloud.google.com/go/firestore"
+	firebase "firebase.google.com/go/v4"
+
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/api"
+	synceng "github.com/jlchoike/chaoshq.app/apps/api/internal/sync"
+)
+
+type appletConfig struct {
+	ProjectID           string `json:"projectId"`
+	FirestoreDatabaseID string `json:"firestoreDatabaseId"`
+}
+
+func loadAppletConfig() appletConfig {
+	paths := []string{
+		"firebase-applet-config.json",
+		filepath.Join("..", "..", "firebase-applet-config.json"),
+	}
+	for _, p := range paths {
+		if raw, err := os.ReadFile(p); err == nil {
+			var cfg appletConfig
+			if json.Unmarshal(raw, &cfg) == nil && cfg.ProjectID != "" {
+				return cfg
+			}
+		}
+	}
+	return appletConfig{
+		ProjectID:           os.Getenv("GCP_PROJECT_ID"),
+		FirestoreDatabaseID: "chaoshq-db",
+	}
+}
+
+func main() {
+	ctx := context.Background()
+	cfg := loadAppletConfig()
+	if cfg.FirestoreDatabaseID == "" {
+		cfg.FirestoreDatabaseID = "chaoshq-db"
+	}
+
+	tz := os.Getenv("HOUSEHOLD_TZ")
+	if tz == "" {
+		tz = "America/Detroit"
+	}
+
+	srv := &api.Server{
+		SyncEngine: synceng.NewDefaultEngine(),
+		Timezone:   tz,
+		DistDir:    "dist",
+	}
+
+	if cfg.ProjectID != "" {
+		if fbApp, err := firebase.NewApp(ctx, &firebase.Config{ProjectID: cfg.ProjectID}); err == nil {
+			if authClient, err := fbApp.Auth(ctx); err == nil {
+				srv.AuthClient = authClient
+			} else {
+				log.Printf("warn: firebase auth init skipped: %v", err)
+			}
+		} else {
+			log.Printf("warn: firebase app init skipped: %v", err)
+		}
+
+		if db, err := firestore.NewClientWithDatabase(ctx, cfg.ProjectID, cfg.FirestoreDatabaseID); err == nil {
+			srv.DB = db
+			defer db.Close()
+		} else {
+			log.Printf("warn: firestore client init skipped: %v", err)
+		}
+	}
+
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	host := "127.0.0.1"
+	if os.Getenv("K_SERVICE") != "" {
+		host = "0.0.0.0"
+	}
+
+	httpServer := &http.Server{
+		Addr:              host + ":" + port,
+		Handler:           srv.Routes(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	log.Printf("ChaosHQ Go API listening on http://localhost:%s (project=%s db=%s)", port, cfg.ProjectID, cfg.FirestoreDatabaseID)
+	if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatalf("server failed: %v", err)
+	}
+}
