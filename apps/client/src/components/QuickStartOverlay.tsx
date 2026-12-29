@@ -105,9 +105,9 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
           icon: 'link-outline',
           accent: COLORS.sage,
           bg: COLORS.sageBg,
-          title: 'Try a Zero-Login Magic Link',
-          detail: 'Open /share/demo to see how neighbors claim runs and toggle riders without signing in.',
-          cta: 'Try Magic Link',
+          title: 'Preview a Shared Carpool Link',
+          detail: 'See what a neighbor, coach, or babysitter gets — switch between Carpool, Sports, and Sitter views with zero login.',
+          cta: 'Preview Shared Link',
           onPress: onOpenDemoShare,
         },
   ];

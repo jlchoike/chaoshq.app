@@ -10,7 +10,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { auth, signInWithGooglePopup } from '../firebase';
-import { buildSampleData } from '../sampleData';
+import {
+  buildSampleSharedDemoScenarios,
+  type DemoShareScenarioId,
+} from '../sampleData';
 import { getSharedLinkGuide } from '../services/guideEngine';
 import { COLORS } from '../theme';
 import { BrandAccentBar, BrandLogo } from '../components/BrandLogo';
@@ -160,31 +163,25 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
   };
 
   const isDemoLink = token.toLowerCase() === 'demo';
+  const [demoScenarioId, setDemoScenarioId] = useState<DemoShareScenarioId>('carpool');
+  const demoScenarios = React.useMemo(() => buildSampleSharedDemoScenarios(), []);
+  const activeDemoScenario = demoScenarios[demoScenarioId];
 
-  const loadShare = async () => {
+  const loadShare = async (scenarioOverride?: DemoShareScenarioId) => {
     setLoading(true);
     setError(null);
     if (isDemoLink) {
-      const sample = buildSampleData('preview');
-      const publicEvents: SharedEvent[] = sample.events
-        .filter((ev) => ev.visibility !== 'private_busy')
-        .map((ev) => ({
-          id: ev.id,
-          title: ev.title,
-          date: ev.date,
-          startTime: ev.startTime,
-          endTime: ev.endTime,
-          location: ev.location,
-          category: ev.category,
-          groupTag: ev.groupTag,
-          logisticsChips: ev.logisticsChips,
-          riders: ev.riders || (ev.category === 'school' ? [{ name: 'Maya', riding: true }, { name: 'Leo', riding: true }] : []),
-        }));
+      const scenario = demoScenarios[scenarioOverride || demoScenarioId];
       setData({
-        label: 'Sample Family & Carpool Link (Preview)',
-        permission: 'propose_changes',
+        label: scenario.label,
+        permission: scenario.permission,
+        groupTag: scenario.events[0]?.groupTag,
         expiresAt: new Date(Date.now() + 30 * 86400 * 1000).toISOString(),
-        events: publicEvents,
+        events: scenario.events.map((ev) => ({
+          ...ev,
+          logisticsChips: ev.logisticsChips.map((c) => ({ ...c })),
+          riders: ev.riders ? ev.riders.map((r) => ({ ...r })) : undefined,
+        })),
       });
       setLoading(false);
       return;
@@ -206,7 +203,7 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
 
   useEffect(() => {
     void loadShare();
-  }, [token]);
+  }, [token, demoScenarioId]);
 
   const canClaim = data?.permission === 'claim_logistics' || data?.permission === 'propose_changes';
   const canPropose = data?.permission === 'propose_changes';
@@ -414,41 +411,114 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.headerCard}>
           <BrandAccentBar height={3} />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
             <BrandLogo
               variant="lockup"
               size="sm"
-              suffix=" · Shared Schedule"
+              suffix={isDemoLink ? ' · Interactive Preview' : ' · Shared Schedule'}
               tagline={data?.label || 'Family & Caregiver View'}
             />
-            <Pressable
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 4,
-                paddingHorizontal: 9,
-                paddingVertical: 5,
-                borderRadius: 999,
-                borderWidth: 1,
-                borderColor: COLORS.borderStrong,
-                backgroundColor: COLORS.surface,
-              }}
-              onPress={() => setShowSharedGuide((v) => !v)}
-            >
-              <Ionicons name="help-circle-outline" size={14} color={COLORS.inkSecondary} />
-              <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary }}>Guide</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {isDemoLink && (
+                <Pressable
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: 999,
+                    backgroundColor: COLORS.primary,
+                  }}
+                  onPress={() => {
+                    if (typeof window !== 'undefined') window.location.href = '/';
+                  }}
+                >
+                  <Ionicons name="arrow-back" size={13} color="#FFFFFF" />
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>Back to App</Text>
+                </Pressable>
+              )}
+              <Pressable
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 4,
+                  paddingHorizontal: 9,
+                  paddingVertical: 5,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: COLORS.borderStrong,
+                  backgroundColor: COLORS.surface,
+                }}
+                onPress={() => setShowSharedGuide((v) => !v)}
+              >
+                <Ionicons name="help-circle-outline" size={14} color={COLORS.inkSecondary} />
+                <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary }}>Guide</Text>
+              </Pressable>
+            </View>
           </View>
-          <View style={styles.permPill}>
-            <Ionicons name="shield-checkmark-outline" size={14} color={COLORS.sage} />
-            <Text style={styles.permText}>
-              {canPropose
-                ? 'Can claim runs, toggle riders & send updates'
-                : canClaim
-                ? 'Can claim runs & toggle riders'
-                : 'View-only link'}
-            </Text>
+
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            <View style={styles.permPill}>
+              <Ionicons name="shield-checkmark-outline" size={14} color={COLORS.sage} />
+              <Text style={styles.permText}>
+                {canPropose
+                  ? 'Zero login · Claim runs, toggle riders & suggest swaps'
+                  : canClaim
+                  ? 'Zero login · Claim open spots & check routine'
+                  : 'View-only link'}
+              </Text>
+            </View>
+            {isDemoLink && (
+              <View style={[styles.permPill, { backgroundColor: COLORS.surfaceLow, borderColor: COLORS.borderStrong }]}>
+                <Ionicons name="eye-off-outline" size={14} color={COLORS.primary} />
+                <Text style={[styles.permText, { color: COLORS.primary }]}>
+                  {activeDemoScenario.hiddenPrivateCount} private family/work events hidden · {activeDemoScenario.audience}
+                </Text>
+              </View>
+            )}
           </View>
+
+          {isDemoLink && (
+            <View style={{ gap: 6, marginTop: 2 }}>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: COLORS.inkMuted, letterSpacing: 0.4 }}>
+                TRY A SAMPLE SHARED LINK SCENARIO:
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {(['carpool', 'sports', 'sitter'] as DemoShareScenarioId[]).map((sid) => {
+                  const sc = demoScenarios[sid];
+                  const active = demoScenarioId === sid;
+                  return (
+                    <Pressable
+                      key={sid}
+                      onPress={() => {
+                        setDemoScenarioId(sid);
+                        setBanner(null);
+                      }}
+                      style={{
+                        paddingHorizontal: 11,
+                        paddingVertical: 6,
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        borderColor: active ? COLORS.primary : COLORS.borderStrong,
+                        backgroundColor: active ? COLORS.primary : COLORS.surface,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: '700',
+                          color: active ? '#FFFFFF' : COLORS.inkPrimary,
+                        }}
+                      >
+                        {sc.tabLabel}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          )}
         </View>
 
         {showSharedGuide && (() => {
@@ -481,7 +551,7 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
           );
         })()}
 
-        {data && (
+        {data && !isDemoLink && (
           <View style={[styles.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
             <View style={{ flex: 1, minWidth: 200 }}>
               <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary }}>
@@ -495,7 +565,7 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
             </View>
             {followed ? (
               <Pressable
-                style={{ backgroundColor: COLORS.sage, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9, flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                style={{ backgroundColor: COLORS.sage, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 5 }}
                 onPress={() => {
                   if (typeof window !== 'undefined') window.location.href = '/';
                 }}
@@ -504,7 +574,7 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
               </Pressable>
             ) : (
               <Pressable
-                style={{ backgroundColor: COLORS.inkPrimary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9, flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                style={{ backgroundColor: COLORS.primary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 5 }}
                 onPress={handleAddToMyBoard}
                 disabled={following}
               >
@@ -546,6 +616,29 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
                   placeholder="e.g., Sarah, Mike, Grandma, Coach Sam"
                   maxLength={50}
                 />
+                {isDemoLink && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                    <Text style={{ fontSize: 11.5, color: COLORS.inkMuted, fontWeight: '600' }}>Quick try as:</Text>
+                    {activeDemoScenario.suggestedNames.map((name) => (
+                      <Pressable
+                        key={name}
+                        onPress={() => handleGuestNameChange(name)}
+                        style={{
+                          paddingHorizontal: 9,
+                          paddingVertical: 4,
+                          borderRadius: 999,
+                          borderWidth: 1,
+                          borderColor: guestName === name ? COLORS.primary : COLORS.borderStrong,
+                          backgroundColor: guestName === name ? COLORS.surfaceLow : COLORS.surface,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: guestName === name ? COLORS.primary : COLORS.inkPrimary }}>
+                          {name}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
               </View>
             )}
 

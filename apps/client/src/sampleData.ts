@@ -307,3 +307,216 @@ export function buildSampleData(ownerId = 'preview'): {
 
   return { events, tasks, triageDiffs, reminderPrefs };
 }
+
+export type DemoShareScenarioId = 'carpool' | 'sports' | 'sitter';
+
+export interface DemoShareScenario {
+  id: DemoShareScenarioId;
+  tabLabel: string;
+  label: string;
+  audience: string;
+  hiddenPrivateCount: number;
+  permission: 'claim_logistics' | 'propose_changes';
+  suggestedNames: string[];
+  events: {
+    id: string;
+    title: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    location: string;
+    category: HouseholdEvent['category'];
+    groupTag: string;
+    logisticsChips: HouseholdEvent['logisticsChips'];
+    riders?: HouseholdEvent['riders'];
+  }[];
+}
+
+/**
+ * Curated, realistic Magic Link demo scenarios for /share/demo so visitors
+ * immediately see how scoped zero-login links work without unrelated private
+ * family events leaking into the view.
+ */
+export function buildSampleSharedDemoScenarios(): Record<DemoShareScenarioId, DemoShareScenario> {
+  const today = formatDateISO(new Date());
+  const tomorrow = addDays(today, 1);
+  const day2 = addDays(today, 2);
+  const day4 = addDays(today, 4);
+
+  return {
+    carpool: {
+      id: 'carpool',
+      tabLabel: 'School Carpool',
+      label: 'Oak Ridge Elementary Carpool',
+      audience: 'Neighbors & carpool parents only',
+      hiddenPrivateCount: 5,
+      permission: 'propose_changes',
+      suggestedNames: ['Sarah', 'Mike', 'Priya'],
+      events: [
+        {
+          id: 'demo-cp-1',
+          title: 'Oak Ridge Carpool — Morning Drop-Off',
+          date: today,
+          startTime: '07:45',
+          endTime: '08:15',
+          location: 'Oak Ridge Elementary (North Kiss & Ride)',
+          category: 'school',
+          groupTag: 'demo-carpool',
+          logisticsChips: [
+            { id: 'dc-1', type: 'carpool', label: 'Drop-off Driver', assignee: 'Sarah', claimed: true },
+          ],
+          riders: [
+            { name: 'Maya', riding: true },
+            { name: 'Leo', riding: true },
+            { name: 'Sam', riding: true },
+          ],
+        },
+        {
+          id: 'demo-cp-2',
+          title: 'Oak Ridge Carpool — Afternoon Pick-Up',
+          date: today,
+          startTime: '15:15',
+          endTime: '15:45',
+          location: 'Oak Ridge Elementary — Lane B (Tag #214)',
+          category: 'school',
+          groupTag: 'demo-carpool',
+          logisticsChips: [
+            { id: 'dc-2', type: 'pickup', label: 'Pick-up Driver', assignee: '', claimed: false },
+          ],
+          riders: [
+            { name: 'Maya', riding: true },
+            { name: 'Leo', riding: true },
+            { name: 'Sam', riding: false },
+          ],
+        },
+        {
+          id: 'demo-cp-3',
+          title: 'Oak Ridge Carpool — Morning Drop-Off',
+          date: tomorrow,
+          startTime: '07:45',
+          endTime: '08:15',
+          location: 'Oak Ridge Elementary (North Kiss & Ride)',
+          category: 'school',
+          groupTag: 'demo-carpool',
+          logisticsChips: [
+            { id: 'dc-3', type: 'carpool', label: 'Drop-off Driver', assignee: '', claimed: false },
+          ],
+          riders: [
+            { name: 'Maya', riding: true },
+            { name: 'Leo', riding: true },
+            { name: 'Sam', riding: true },
+          ],
+        },
+        {
+          id: 'demo-cp-4',
+          title: 'Oak Ridge Carpool — Afternoon Pick-Up',
+          date: tomorrow,
+          startTime: '15:15',
+          endTime: '15:45',
+          location: 'Oak Ridge Elementary — Lane B (Tag #214)',
+          category: 'school',
+          groupTag: 'demo-carpool',
+          logisticsChips: [
+            { id: 'dc-4', type: 'pickup', label: 'Pick-up Driver', assignee: 'Mike', claimed: true },
+          ],
+          riders: [
+            { name: 'Maya', riding: true },
+            { name: 'Leo', riding: true },
+            { name: 'Sam', riding: true },
+          ],
+        },
+      ],
+    },
+    sports: {
+      id: 'sports',
+      tabLabel: 'Sports Season',
+      label: 'U10 Blue Jays Soccer — Team & Carpool',
+      audience: 'Team parents & grandparents',
+      hiddenPrivateCount: 6,
+      permission: 'propose_changes',
+      suggestedNames: ['Coach Sam', 'Grandpa Bob', 'Jamie'],
+      events: [
+        {
+          id: 'demo-sp-1',
+          title: 'U10 Soccer Practice',
+          date: today,
+          startTime: '17:30',
+          endTime: '18:45',
+          location: 'West Park — Field 4',
+          category: 'sports',
+          groupTag: 'demo-sports',
+          logisticsChips: [
+            { id: 'ds-1', type: 'driver', label: 'Drop-off', assignee: 'Jamie', claimed: true },
+            { id: 'ds-2', type: 'pickup', label: 'Pick-up at 6:45', assignee: '', claimed: false },
+          ],
+        },
+        {
+          id: 'demo-sp-2',
+          title: 'U10 Soccer Practice',
+          date: day2,
+          startTime: '17:30',
+          endTime: '18:45',
+          location: 'West Park — Field 4',
+          category: 'sports',
+          groupTag: 'demo-sports',
+          logisticsChips: [
+            { id: 'ds-3', type: 'driver', label: 'Drop-off', assignee: '', claimed: false },
+            { id: 'ds-4', type: 'pickup', label: 'Pick-up at 6:45', assignee: 'Alex', claimed: true },
+          ],
+        },
+        {
+          id: 'demo-sp-3',
+          title: 'Saturday Match vs. Eagles',
+          date: day4,
+          startTime: '09:30',
+          endTime: '11:00',
+          location: 'West Park — Main Turf Field 1',
+          category: 'sports',
+          groupTag: 'demo-sports',
+          logisticsChips: [
+            { id: 'ds-5', type: 'driver', label: 'Team Carpool', assignee: 'Jamie', claimed: true },
+            { id: 'ds-6', type: 'snack', label: 'Halftime Oranges & Water', assignee: '', claimed: false },
+            { id: 'ds-7', type: 'bring', label: 'Blue Jersey & Shin Guards', assignee: 'Leo', claimed: true },
+          ],
+        },
+      ],
+    },
+    sitter: {
+      id: 'sitter',
+      tabLabel: 'Sitter Night',
+      label: 'Kids Evening Routine — Sitter View',
+      audience: 'Babysitter or grandparents only',
+      hiddenPrivateCount: 7,
+      permission: 'claim_logistics',
+      suggestedNames: ['Grandma Linda', 'Chloe (Sitter)'],
+      events: [
+        {
+          id: 'demo-st-1',
+          title: 'Dinner & Cleanup (No Peanuts)',
+          date: today,
+          startTime: '17:30',
+          endTime: '19:00',
+          location: 'Home Kitchen · Baked mac & cheese in fridge',
+          category: 'family',
+          groupTag: 'demo-sitter',
+          logisticsChips: [
+            { id: 'dt-1', type: 'custom', label: 'Heat dinner & fruit', assignee: '', claimed: false },
+          ],
+        },
+        {
+          id: 'demo-st-2',
+          title: 'Pajamas, Reading & Lights Out',
+          date: today,
+          startTime: '19:45',
+          endTime: '20:30',
+          location: 'Upstairs Bedrooms · Pediatrician: (555) 014-2200',
+          category: 'family',
+          groupTag: 'demo-sitter',
+          logisticsChips: [
+            { id: 'dt-2', type: 'custom', label: 'Bedtime by 8:15pm', assignee: '', claimed: false },
+          ],
+        },
+      ],
+    },
+  };
+}

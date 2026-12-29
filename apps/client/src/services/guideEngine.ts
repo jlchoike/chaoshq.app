@@ -102,7 +102,7 @@ export const PREVIEW_WELCOME_STEPS: WelcomeStep[] = [
     id: 'playbooks',
     title: 'Preview Playbooks & Magic Links',
     body: 'Open "Playbooks" to see how School Carpool, Sports Season, Sitter Night, and Meal Train auto-build recurring runs with AM/PM riders and Who’s On It? spots.',
-    highlight: 'Want to see what a neighbor sees? Try the interactive Sample Magic Link (/share/demo) from Quick Start — zero login needed.',
+    highlight: 'Want to see what a neighbor or sitter sees? Tap "Preview Shared Link" in Quick Start to try Carpool, Sports, and Sitter views with zero login.',
     targetTab: 'day',
     icon: 'sparkles-outline',
   },
