@@ -1,14 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import type { User } from 'firebase/auth';
 import { COLORS } from '../theme';
 import type { HouseholdEvent, NavTab, ReminderPreferences, TriageDiff } from '../types';
 import { formatDateISO, formatTime12h, isWithinQuietHours } from '../utils/schedule';
+import type { InstallMode } from '../services/pwaInstall';
+import { FamilySharingPanel } from '../components/FamilySharingPanel';
 
 interface RemindersScreenProps {
   prefs: ReminderPreferences;
   events: HouseholdEvent[];
   triageDiffs: TriageDiff[];
+  user: User | null;
+  installMode: InstallMode;
+  onOpenInstallGuide: () => void;
+  onToast: (msg: string) => void;
   onSavePrefs: (updated: Omit<ReminderPreferences, 'id' | 'ownerId' | 'updatedAt'>) => Promise<void>;
   onDeepLink: (mode: NavTab, dateISO: string) => void;
 }
@@ -19,6 +26,10 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
   prefs,
   events,
   triageDiffs,
+  user,
+  installMode,
+  onOpenInstallGuide,
+  onToast,
   onSavePrefs,
   onDeepLink,
 }) => {
@@ -210,6 +221,13 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
           )}
         </View>
       </View>
+
+      <FamilySharingPanel
+        user={user}
+        installMode={installMode}
+        onOpenInstallGuide={onOpenInstallGuide}
+        onToast={onToast}
+      />
     </View>
   );
 };

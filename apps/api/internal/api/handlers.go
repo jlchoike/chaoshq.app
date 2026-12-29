@@ -23,13 +23,14 @@ type TokenVerifier interface {
 }
 
 type Server struct {
-	AuthClient TokenVerifier
-	Store      store.HouseholdStore
-	SyncEngine synceng.Engine
-	Vision     intake.VisionConfig
-	Timezone   string
-	DistDir    string
-	Now        func() time.Time
+	AuthClient         TokenVerifier
+	Store              store.HouseholdStore
+	SyncEngine         synceng.Engine
+	Vision             intake.VisionConfig
+	InboundEmailSecret string
+	Timezone           string
+	DistDir            string
+	Now                func() time.Time
 }
 
 func (s *Server) now() time.Time {
@@ -52,7 +53,16 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/reminders/preferences", s.handleGetReminderPrefs)
 	mux.HandleFunc("PUT /v1/reminders/preferences", s.handlePutReminderPrefs)
 	mux.HandleFunc("GET /v1/reminders/pending", s.handleRemindersPending)
+	mux.HandleFunc("POST /v1/reminders/push-subscription", s.handleSavePushSubscription)
+	mux.HandleFunc("GET /v1/household", s.handleGetHousehold)
+	mux.HandleFunc("POST /v1/household/join", s.handleJoinHousehold)
+	mux.HandleFunc("GET /v1/magic-links", s.handleListMagicLinks)
+	mux.HandleFunc("POST /v1/magic-links", s.handleCreateMagicLink)
+	mux.HandleFunc("GET /v1/share/{token}", s.handleShareView)
+	mux.HandleFunc("POST /v1/share/{token}/chips/{chipId}/claim", s.handleShareClaimChip)
+	mux.HandleFunc("POST /v1/share/{token}/proposals", s.handleShareProposal)
 	mux.HandleFunc("POST /v1/webhooks/google-calendar", s.handleCalendarWebhook)
+	mux.HandleFunc("POST /v1/webhooks/inbound-email", s.handleInboundEmailWebhook)
 	mux.HandleFunc("POST /internal/tick", s.handleInternalTick)
 	mux.HandleFunc("/", s.handleSPA)
 

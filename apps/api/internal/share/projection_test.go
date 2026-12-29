@@ -1,0 +1,109 @@
+package share
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/models"
+)
+
+func TestProjectSharedEventsStripsPrivateBusyAndSorts(t *testing.T) {
+	events := []models.HouseholdEvent{
+		{
+			ID:         "e2",
+			OwnerID:    "secret-uid",
+			Title:      "Soccer Practice",
+			Date:       "2026-12-30",
+			StartTime:  "17:00",
+			EndTime:    "18:30",
+			Location:   "West Park",
+			Category:   "sports",
+			Visibility: "family_shared",
+			Notes:      "Internal private note",
+			LogisticsChips: []models.LogisticsChip{
+				{ID: "c1", Type: "pickup", Label: "Pickup Maya"},
+			},
+		},
+		{
+			ID:         "e-private",
+			OwnerID:    "secret-uid",
+			Title:      "Confidential Performance Review",
+			Date:       "2026-12-29",
+			StartTime:  "10:00",
+			EndTime:    "11:00",
+			Category:   "work",
+			Visibility: "private_busy",
+		},
+		{
+			ID:         "e1",
+			OwnerID:    "secret-uid",
+			Title:      "School Drop-Off",
+			Date:       "2026-12-29",
+			StartTime:  "08:00",
+			EndTime:    "08:25",
+			Category:   "school",
+			Visibility: "family_shared",
+		},
+	}
+
+	projected := ProjectSharedEvents(events)
+	if len(projected) != 2 {
+		t.Fatalf("expected 2 public events (private_busy stripped), got %d", len(projected))
+	}
+	if projected[0].ID != "e1" || projected[1].ID != "e2" {
+		t.Fatalf("expected chronological sort [e1, e2], got [%s, %s]", projected[0].ID, projected[1].ID)
+	}
+	if len(projected[1].LogisticsChips) != 1 || projected[1].LogisticsChips[0].ID != "c1" {
+		t.Fatalf("expected helper chips preserved, got %+v", projected[1].LogisticsChips)
+	}
+}
+
+func TestClaimChipOnEventsPreventsDoubleClaimAndSupportsUnclaim(t *testing.T) {
+	events := []models.HouseholdEvent{
+		{
+			ID:         "e1",
+			Visibility: "family_shared",
+			LogisticsChips: []models.LogisticsChip{
+				{ID: "c1", Type: "pickup", Label: "Pickup Maya", Claimed: false},
+			},
+		},
+	}
+
+	// First guest claims cleanly
+	updated, err := ClaimChipOnEvents(events, "c1", "Grandma", false)
+	if err != nil {
+		t.Fatalf("unexpected claim error: %v", err)
+	}
+	if !updated.LogisticsChips[0].Claimed || updated.LogisticsChips[0].Assignee != "Grandma" {
+		t.Fatalf("expected Grandma claimed, got %+v", updated.LogisticsChips[0])
+	}
+
+	// Second guest cannot overwrite Grandma's claim
+	_, err = ClaimChipOnEvents([]models.HouseholdEvent{updated}, "c1", "Uncle Ben", false)
+	if !errors.Is(err, ErrChipAlreadyClaimed) {
+		t.Fatalf("expected ErrChipAlreadyClaimed, got %v", err)
+	}
+
+	// Unclaim succeeds cleanly
+	unclaimed, err := ClaimChipOnEvents([]models.HouseholdEvent{updated}, "c1", "Grandma", true)
+	if err != nil {
+		t.Fatalf("unexpected unclaim error: %v", err)
+	}
+	if unclaimed.LogisticsChips[0].Claimed || unclaimed.LogisticsChips[0].Assignee != "" {
+		t.Fatalf("expected chip unclaimed, got %+v", unclaimed.LogisticsChips[0])
+	}
+}
+
+func TestExtractEmailAlias(t *testing.T) {
+	cases := map[string]string{
+		"inbox+fam8a9b2c@chaoshq.app":            "fam8a9b2c",
+		"ChaosHQ <INBOX+Fam_1234@chaoshq.app>":   "fam_1234",
+		"someone@example.com":                    "",
+		"inbox+ab@chaoshq.app":                   "", // too short
+	}
+	for input, want := range cases {
+		if got := ExtractEmailAlias(input); got != want {
+			t.Errorf("ExtractEmailAlias(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

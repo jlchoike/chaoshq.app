@@ -35,6 +35,9 @@ type fakeStore struct {
 	events       []models.HouseholdEvent
 	tasks        []models.HouseholdTask
 	diffs        []models.TriageDiff
+	households   map[string]models.Household
+	magicLinks   map[string]models.MagicLink
+	pushSubs     map[string]models.PushSubscriptionRecord
 	createdIDs   map[string]bool
 	err          error
 }
@@ -92,6 +95,101 @@ func (f *fakeStore) CreateNudgeIfNotExists(_ context.Context, nudge models.SyncN
 	}
 	f.createdIDs[nudge.ID] = true
 	return true, nil
+}
+
+func (f *fakeStore) GetOrCreateHousehold(_ context.Context, uid, name, email, nowISO string) (models.Household, error) {
+	if f.households == nil {
+		f.households = make(map[string]models.Household)
+	}
+	for _, h := range f.households {
+		for _, m := range h.MemberUIDs {
+			if m == uid {
+				return h, nil
+			}
+		}
+	}
+	h := models.Household{
+		ID:         uid,
+		Name:       "Family Household",
+		OwnerID:    uid,
+		MemberUIDs: []string{uid},
+		Members:    []models.HouseholdMember{{UID: uid, Name: name, Email: email, Role: "owner", JoinedAt: nowISO}},
+		InviteCode: "inv12345",
+		EmailAlias: "fam12345",
+		CreatedAt:  nowISO,
+		UpdatedAt:  nowISO,
+	}
+	f.households[uid] = h
+	return h, nil
+}
+
+func (f *fakeStore) JoinHouseholdByInvite(_ context.Context, inviteCode, uid, name, email, nowISO string) (models.Household, error) {
+	for id, h := range f.households {
+		if h.InviteCode == inviteCode {
+			if len(h.MemberUIDs) >= store.MaxHouseholdMembers {
+				return models.Household{}, store.ErrHouseholdFull
+			}
+			h.MemberUIDs = append(h.MemberUIDs, uid)
+			h.Members = append(h.Members, models.HouseholdMember{UID: uid, Name: name, Email: email, Role: "member", JoinedAt: nowISO})
+			f.households[id] = h
+			return h, nil
+		}
+	}
+	return models.Household{}, store.ErrHouseholdNotFound
+}
+
+func (f *fakeStore) FindHouseholdByEmailAlias(_ context.Context, alias string) (models.Household, error) {
+	for _, h := range f.households {
+		if h.EmailAlias == alias {
+			return h, nil
+		}
+	}
+	return models.Household{}, store.ErrHouseholdNotFound
+}
+
+func (f *fakeStore) CreateMagicLink(_ context.Context, link models.MagicLink) error {
+	if f.magicLinks == nil {
+		f.magicLinks = make(map[string]models.MagicLink)
+	}
+	f.magicLinks[link.Token] = link
+	return f.err
+}
+
+func (f *fakeStore) ListMagicLinks(_ context.Context, ownerID string) ([]models.MagicLink, error) {
+	out := make([]models.MagicLink, 0)
+	for _, ml := range f.magicLinks {
+		if ml.OwnerID == ownerID {
+			out = append(out, ml)
+		}
+	}
+	return out, f.err
+}
+
+func (f *fakeStore) GetMagicLink(_ context.Context, token string) (models.MagicLink, error) {
+	ml, ok := f.magicLinks[token]
+	if !ok {
+		return models.MagicLink{}, store.ErrMagicLinkNotFound
+	}
+	return ml, nil
+}
+
+func (f *fakeStore) UpdateEventChips(_ context.Context, _ string, eventID string, chips []models.LogisticsChip, updatedAt string) error {
+	for i := range f.events {
+		if f.events[i].ID == eventID {
+			f.events[i].LogisticsChips = chips
+			f.events[i].UpdatedAt = updatedAt
+			return nil
+		}
+	}
+	return errors.New("not found")
+}
+
+func (f *fakeStore) SavePushSubscription(_ context.Context, sub models.PushSubscriptionRecord) error {
+	if f.pushSubs == nil {
+		f.pushSubs = make(map[string]models.PushSubscriptionRecord)
+	}
+	f.pushSubs[sub.OwnerID] = sub
+	return f.err
 }
 
 func newTestServer(v TokenVerifier, st store.HouseholdStore, now time.Time) *Server {
@@ -238,5 +336,139 @@ func TestIntakeParsePhotoValidationAndFallback(t *testing.T) {
 	}
 	if body.UsedVision || len(body.Items) != 1 || body.Warning == "" {
 		t.Fatalf("unexpected fallback response: %+v", body)
+	}
+}
+
+func TestMagicLinksAndSharedPrivacyBoundary(t *testing.T) {
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	st := &fakeStore{
+		events: []models.HouseholdEvent{
+			{
+				ID:         "ev1",
+				OwnerID:    "u1",
+				Title:      "Soccer Game",
+				Date:       "2026-12-30",
+				StartTime:  "17:00",
+				EndTime:    "18:30",
+				Visibility: "family_shared",
+				LogisticsChips: []models.LogisticsChip{
+					{ID: "ch1", Type: "pickup", Label: "Pickup Maya"},
+				},
+			},
+			{
+				ID:         "ev-secret",
+				OwnerID:    "u1",
+				Title:      "Confidential HR Meeting",
+				Date:       "2026-12-30",
+				StartTime:  "10:00",
+				EndTime:    "11:00",
+				Visibility: "private_busy",
+			},
+		},
+	}
+	srv := newTestServer(fakeVerifier{uid: "u1"}, st, now)
+
+	// 1. Create Magic Link
+	createReq := httptest.NewRequest(http.MethodPost, "/v1/magic-links", bytes.NewBufferString(`{"label":"Grandma & Carpool","permission":"propose_changes"}`))
+	createReq.Header.Set("Authorization", "Bearer good")
+	createRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusOK {
+		t.Fatalf("create magic link status = %d: %s", createRec.Code, createRec.Body.String())
+	}
+	var created struct {
+		Link models.MagicLink `json:"link"`
+	}
+	_ = json.Unmarshal(createRec.Body.Bytes(), &created)
+	if created.Link.Token == "" {
+		t.Fatalf("expected non-empty share token")
+	}
+
+	// 2. Public GET /v1/share/{token} strips private_busy
+	viewReq := httptest.NewRequest(http.MethodGet, "/v1/share/"+created.Link.Token, nil)
+	viewRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(viewRec, viewReq)
+	if viewRec.Code != http.StatusOK {
+		t.Fatalf("share view status = %d", viewRec.Code)
+	}
+	var viewed struct {
+		Events []models.SharedEventProjection `json:"events"`
+	}
+	_ = json.Unmarshal(viewRec.Body.Bytes(), &viewed)
+	if len(viewed.Events) != 1 || viewed.Events[0].ID != "ev1" {
+		t.Fatalf("expected only family_shared event ev1, got %+v", viewed.Events)
+	}
+
+	// 3. Claim chip as Grandma -> 200, second claim as Uncle -> 409 Conflict
+	claimReq := httptest.NewRequest(http.MethodPost, "/v1/share/"+created.Link.Token+"/chips/ch1/claim", bytes.NewBufferString(`{"guestName":"Grandma"}`))
+	claimRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(claimRec, claimReq)
+	if claimRec.Code != http.StatusOK {
+		t.Fatalf("claim status = %d: %s", claimRec.Code, claimRec.Body.String())
+	}
+
+	conflictReq := httptest.NewRequest(http.MethodPost, "/v1/share/"+created.Link.Token+"/chips/ch1/claim", bytes.NewBufferString(`{"guestName":"Uncle Ben"}`))
+	conflictRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(conflictRec, conflictReq)
+	if conflictRec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 on double-claim, got %d", conflictRec.Code)
+	}
+
+	// 4. External proposal routes into private triage_diffs as pending
+	propReq := httptest.NewRequest(http.MethodPost, "/v1/share/"+created.Link.Token+"/proposals", bytes.NewBufferString(`{"guestName":"Coach Sam","note":"Game moved to 5:30pm at North Field"}`))
+	propRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(propRec, propReq)
+	if propRec.Code != http.StatusOK {
+		t.Fatalf("proposal status = %d: %s", propRec.Code, propRec.Body.String())
+	}
+	if len(st.diffs) != 1 || st.diffs[0].Status != "pending" {
+		t.Fatalf("expected pending triage diff from proposal, got %+v", st.diffs)
+	}
+}
+
+func TestHouseholdJoinInboundEmailAndPushSub(t *testing.T) {
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	st := &fakeStore{}
+	srv := newTestServer(fakeVerifier{uid: "u1"}, st, now)
+	srv.InboundEmailSecret = "whsec-test"
+
+	// 1. Get/create household for u1
+	hReq := httptest.NewRequest(http.MethodGet, "/v1/household?name=Jamie&email=jamie@example.com", nil)
+	hReq.Header.Set("Authorization", "Bearer good")
+	hRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(hRec, hReq)
+	if hRec.Code != http.StatusOK {
+		t.Fatalf("household status = %d: %s", hRec.Code, hRec.Body.String())
+	}
+
+	// 2. Partner u2 joins via invite code
+	srv.AuthClient = fakeVerifier{uid: "u2"}
+	joinReq := httptest.NewRequest(http.MethodPost, "/v1/household/join", bytes.NewBufferString(`{"inviteCode":"inv12345","name":"Alex","email":"alex@example.com"}`))
+	joinReq.Header.Set("Authorization", "Bearer good")
+	joinRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(joinRec, joinReq)
+	if joinRec.Code != http.StatusOK {
+		t.Fatalf("join status = %d: %s", joinRec.Code, joinRec.Body.String())
+	}
+
+	// 3. Inbound email webhook routes to family Inbox as pending
+	mailReq := httptest.NewRequest(http.MethodPost, "/v1/webhooks/inbound-email", bytes.NewBufferString(`{"to":"ChaosHQ <inbox+fam12345@chaoshq.app>","from":"school@oakridge.edu","subject":"Early Dismissal Friday","text":"Pickup at 12:15pm at Oak Ridge"}`))
+	mailReq.Header.Set("X-ChaosHQ-Webhook-Secret", "whsec-test")
+	mailRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(mailRec, mailReq)
+	if mailRec.Code != http.StatusOK {
+		t.Fatalf("inbound email status = %d: %s", mailRec.Code, mailRec.Body.String())
+	}
+	if len(st.diffs) != 1 || st.diffs[0].Status != "pending" {
+		t.Fatalf("expected pending triage diff from email, got %+v", st.diffs)
+	}
+
+	// 4. Save Web Push subscription
+	pushReq := httptest.NewRequest(http.MethodPost, "/v1/reminders/push-subscription", bytes.NewBufferString(`{"endpoint":"https://fcm.googleapis.com/fcm/send/abc","p256dh":"k1","auth":"a1"}`))
+	pushReq.Header.Set("Authorization", "Bearer good")
+	pushRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(pushRec, pushReq)
+	if pushRec.Code != http.StatusOK {
+		t.Fatalf("push sub status = %d", pushRec.Code)
 	}
 }

@@ -60,8 +60,9 @@ func main() {
 			APIKey: os.Getenv("GEMINI_API_KEY"),
 			Model:  os.Getenv("GEMINI_MODEL"),
 		},
-		Timezone: tz,
-		DistDir:  "dist",
+		InboundEmailSecret: os.Getenv("INBOUND_EMAIL_SECRET"),
+		Timezone:           tz,
+		DistDir:            "dist",
 	}
 
 	if cfg.ProjectID != "" {

@@ -23,6 +23,8 @@ import { WelcomeTourModal } from './src/components/WelcomeTourModal';
 import { ScreenGuideOverlay } from './src/components/ScreenGuideOverlay';
 import { InstallAppBanner } from './src/components/InstallAppBanner';
 import { InstallAppModal } from './src/components/InstallAppModal';
+import { OfflineBanner } from './src/components/OfflineBanner';
+import { QuickScanFab } from './src/components/QuickScanFab';
 import {
   advanceWelcomeStep,
   completeWelcome,
@@ -46,8 +48,22 @@ import { BoardScreen } from './src/screens/BoardScreen';
 import { TriageScreen } from './src/screens/TriageScreen';
 import { PaperBridgeScreen } from './src/screens/PaperBridgeScreen';
 import { RemindersScreen } from './src/screens/RemindersScreen';
+import { SharedViewScreen } from './src/screens/SharedViewScreen';
 
 export default function App() {
+  const shareToken =
+    Platform.OS === 'web' && typeof window !== 'undefined'
+      ? window.location.pathname.match(/^\/share\/([^/]+)/)?.[1] || null
+      : null;
+
+  if (shareToken) {
+    return <SharedViewScreen token={decodeURIComponent(shareToken)} />;
+  }
+
+  return <AuthenticatedApp />;
+}
+
+function AuthenticatedApp() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 860;
 
@@ -60,7 +76,15 @@ export default function App() {
     }
     return 'day';
   });
-  const [selectedDate, setSelectedDate] = useState<string>(() => formatDateISO(new Date()));
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const dateParam = new URLSearchParams(window.location.search).get('date');
+      if (dateParam && /^20\d{2}-\d{2}-\d{2}$/.test(dateParam)) {
+        return dateParam;
+      }
+    }
+    return formatDateISO(new Date());
+  });
   const [toast, setToast] = useState<string | null>(null);
   const [guideState, setGuideState] = useState(() => loadPersistedGuideState());
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -111,6 +135,55 @@ export default function App() {
 
   const household = useHousehold(selectedDate, showToast, () => setActiveTab('triage'));
 
+  // Handle ?join=<inviteCode> household invite links and Android share_target payloads once signed in
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !household.user) return;
+    const params = new URLSearchParams(window.location.search);
+    const joinCode = params.get('join');
+    const sharedParts = [params.get('sharedTitle'), params.get('sharedText'), params.get('sharedUrl')]
+      .map((s) => (s || '').trim())
+      .filter(Boolean);
+
+    if (joinCode) {
+      (async () => {
+        try {
+          const token = await household.user!.getIdToken();
+          const res = await fetch('/v1/household/join', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+              inviteCode: joinCode,
+              name: household.user!.displayName || '',
+              email: household.user!.email || '',
+            }),
+          });
+          if (res.ok) {
+            showToast('Joined your family household!');
+          } else {
+            const err = await res.json().catch(() => ({}));
+            showToast(err.error || 'Could not join that household invite.');
+          }
+        } catch {
+          showToast('Could not join household while offline.');
+        } finally {
+          params.delete('join');
+          const clean = params.toString() ? `/?${params.toString()}` : '/';
+          window.history.replaceState({}, '', clean);
+        }
+      })();
+    }
+
+    if (sharedParts.length > 0) {
+      const combined = sharedParts.join('\n');
+      params.delete('sharedTitle');
+      params.delete('sharedText');
+      params.delete('sharedUrl');
+      const clean = params.toString() ? `/?${params.toString()}` : '/';
+      window.history.replaceState({}, '', clean);
+      void household.ingestRaw(combined, 'sms');
+    }
+  }, [household.user]);
+
   const installMode = detectInstallMode({
     userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
     isStandalone,
@@ -152,7 +225,7 @@ export default function App() {
     styleEl.textContent = `
       @media print {
         body { background: #ffffff !important; }
-        #top-header, #mobile-nav, #preview-banner, #install-banner, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #screen-guide-overlay, #toast-bar {
+        #top-header, #mobile-nav, #preview-banner, #install-banner, #offline-banner, #quick-scan-fab, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #screen-guide-overlay, #toast-bar {
           display: none !important;
         }
       }
@@ -350,6 +423,8 @@ export default function App() {
           </View>
         )}
 
+        <OfflineBanner />
+
         {Platform.OS === 'web' && (
           <InstallAppBanner
             visible={!installBannerDismissed && !guideState.welcomeOpen && installMode !== 'installed'}
@@ -423,6 +498,10 @@ export default function App() {
             prefs={household.reminderPrefs}
             events={household.events}
             triageDiffs={household.triageDiffs}
+            user={household.user}
+            installMode={installMode}
+            onOpenInstallGuide={() => setInstallModalOpen(true)}
+            onToast={showToast}
             onSavePrefs={household.saveReminderPrefs}
             onDeepLink={(mode, dateISO) => {
               setSelectedDate(dateISO);
@@ -431,6 +510,12 @@ export default function App() {
           />
         )}
       </ScrollView>
+
+      <QuickScanFab
+        visible={activeTab === 'day' || activeTab === 'week' || activeTab === 'month'}
+        isDesktop={isDesktop}
+        onQuickScanPhoto={household.ingestPhoto}
+      />
 
       <WorkspaceConfirmModal
         request={household.pendingMutation}

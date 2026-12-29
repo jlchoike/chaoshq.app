@@ -86,3 +86,61 @@ type SyncNudgeRecord struct {
 	HeldByQuiet bool   `json:"heldByQuiet" firestore:"heldByQuiet"`
 	CreatedAt   string `json:"createdAt" firestore:"createdAt"`
 }
+
+// HouseholdMember represents a signed-in adult or teen in a shared family household.
+type HouseholdMember struct {
+	UID      string `json:"uid" firestore:"uid"`
+	Name     string `json:"name" firestore:"name"`
+	Email    string `json:"email" firestore:"email"`
+	Role     string `json:"role" firestore:"role"`
+	JoinedAt string `json:"joinedAt" firestore:"joinedAt"`
+}
+
+// Household models a multi-member family hub (up to 6 full members) with a
+// shareable invite code and a private Email-to-Inbox alias.
+type Household struct {
+	ID         string            `json:"id" firestore:"-"`
+	Name       string            `json:"name" firestore:"name"`
+	OwnerID    string            `json:"ownerId" firestore:"ownerId"`
+	MemberUIDs []string          `json:"memberUids" firestore:"memberUids"`
+	Members    []HouseholdMember `json:"members" firestore:"members"`
+	InviteCode string            `json:"inviteCode" firestore:"inviteCode"`
+	EmailAlias string            `json:"emailAlias" firestore:"emailAlias"`
+	CreatedAt  string            `json:"createdAt" firestore:"createdAt"`
+	UpdatedAt  string            `json:"updatedAt" firestore:"updatedAt"`
+}
+
+// MagicLink grants zero-login scoped access to SharedEventProjection for
+// grandparents, babysitters, coaches, and carpool parents.
+type MagicLink struct {
+	Token      string `json:"token" firestore:"token"`
+	OwnerID    string `json:"ownerId" firestore:"ownerId"`
+	Label      string `json:"label" firestore:"label"`
+	Permission string `json:"permission" firestore:"permission"` // view_only | claim_logistics | propose_changes
+	ExpiresAt  string `json:"expiresAt" firestore:"expiresAt"`
+	CreatedAt  string `json:"createdAt" firestore:"createdAt"`
+}
+
+// SharedEventProjection is the strict privacy boundary for /share/[token].
+// By invariant, it never exposes private_busy blocks, ownerId, internal notes,
+// Google Calendar IDs, or linked household tasks.
+type SharedEventProjection struct {
+	ID             string          `json:"id"`
+	Title          string          `json:"title"`
+	Date           string          `json:"date"`
+	StartTime      string          `json:"startTime"`
+	EndTime        string          `json:"endTime"`
+	Location       string          `json:"location"`
+	Category       string          `json:"category"`
+	LogisticsChips []LogisticsChip `json:"logisticsChips"`
+}
+
+// PushSubscriptionRecord stores a Web Push / FCM subscription for Heads-Up alerts.
+type PushSubscriptionRecord struct {
+	OwnerID   string `json:"ownerId" firestore:"ownerId"`
+	Endpoint  string `json:"endpoint" firestore:"endpoint"`
+	P256dh    string `json:"p256dh" firestore:"p256dh"`
+	Auth      string `json:"auth" firestore:"auth"`
+	UserAgent string `json:"userAgent" firestore:"userAgent"`
+	UpdatedAt string `json:"updatedAt" firestore:"updatedAt"`
+}

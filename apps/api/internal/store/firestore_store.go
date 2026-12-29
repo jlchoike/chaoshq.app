@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"strings"
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/api/iterator"
@@ -10,6 +13,14 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/models"
+)
+
+const MaxHouseholdMembers = 6
+
+var (
+	ErrHouseholdNotFound = errors.New("household invite not found")
+	ErrHouseholdFull     = errors.New("household has reached the 6-member limit")
+	ErrMagicLinkNotFound = errors.New("share link not found")
 )
 
 // HouseholdStore abstracts persistence behind a narrow domain interface so HTTP
@@ -25,6 +36,20 @@ type HouseholdStore interface {
 	ResolveTriageDiff(ctx context.Context, ownerID, diffID, resolution, resolvedAt string) error
 	ListAllReminderPrefs(ctx context.Context, limit int) ([]models.ReminderPreferences, error)
 	CreateNudgeIfNotExists(ctx context.Context, nudge models.SyncNudgeRecord) (bool, error)
+
+	// Multi-member households & Email-to-Inbox
+	GetOrCreateHousehold(ctx context.Context, uid, name, email, nowISO string) (models.Household, error)
+	JoinHouseholdByInvite(ctx context.Context, inviteCode, uid, name, email, nowISO string) (models.Household, error)
+	FindHouseholdByEmailAlias(ctx context.Context, alias string) (models.Household, error)
+
+	// Phase 2 Zero-Login Magic Links
+	CreateMagicLink(ctx context.Context, link models.MagicLink) error
+	ListMagicLinks(ctx context.Context, ownerID string) ([]models.MagicLink, error)
+	GetMagicLink(ctx context.Context, token string) (models.MagicLink, error)
+	UpdateEventChips(ctx context.Context, ownerID, eventID string, chips []models.LogisticsChip, updatedAt string) error
+
+	// Web Push Subscriptions
+	SavePushSubscription(ctx context.Context, sub models.PushSubscriptionRecord) error
 }
 
 type FirestoreStore struct {
@@ -232,4 +257,209 @@ func (s *FirestoreStore) CreateNudgeIfNotExists(ctx context.Context, nudge model
 		return false, err
 	}
 	return true, nil
+}
+
+func randomHexToken(numBytes int) string {
+	b := make([]byte, numBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "chaoshq00000000"
+	}
+	return hex.EncodeToString(b)
+}
+
+func (s *FirestoreStore) GetOrCreateHousehold(ctx context.Context, uid, name, email, nowISO string) (models.Household, error) {
+	if s.client == nil {
+		return models.Household{}, errors.New("firestore client is nil")
+	}
+	// First check if user is already a member of any household
+	iter := s.client.Collection("households").Where("memberUids", "array-contains", uid).Limit(1).Documents(ctx)
+	defer iter.Stop()
+	if doc, err := iter.Next(); err == nil {
+		var h models.Household
+		if err := doc.DataTo(&h); err == nil {
+			h.ID = doc.Ref.ID
+			return h, nil
+		}
+	}
+
+	displayName := strings.TrimSpace(name)
+	if displayName == "" {
+		displayName = "Family Admin"
+	}
+	firstName := strings.Fields(displayName)[0]
+	household := models.Household{
+		ID:         uid,
+		Name:       firstName + "'s Household",
+		OwnerID:    uid,
+		MemberUIDs: []string{uid},
+		Members: []models.HouseholdMember{
+			{UID: uid, Name: displayName, Email: email, Role: "owner", JoinedAt: nowISO},
+		},
+		InviteCode: randomHexToken(5),
+		EmailAlias: "fam" + randomHexToken(4),
+		CreatedAt:  nowISO,
+		UpdatedAt:  nowISO,
+	}
+	if _, err := s.client.Collection("households").Doc(uid).Set(ctx, household); err != nil {
+		return models.Household{}, err
+	}
+	return household, nil
+}
+
+func (s *FirestoreStore) JoinHouseholdByInvite(ctx context.Context, inviteCode, uid, name, email, nowISO string) (models.Household, error) {
+	if s.client == nil {
+		return models.Household{}, errors.New("firestore client is nil")
+	}
+	code := strings.ToLower(strings.TrimSpace(inviteCode))
+	if code == "" {
+		return models.Household{}, ErrHouseholdNotFound
+	}
+	iter := s.client.Collection("households").Where("inviteCode", "==", code).Limit(1).Documents(ctx)
+	defer iter.Stop()
+	doc, err := iter.Next()
+	if err == iterator.Done {
+		return models.Household{}, ErrHouseholdNotFound
+	}
+	if err != nil {
+		return models.Household{}, err
+	}
+	var h models.Household
+	if err := doc.DataTo(&h); err != nil {
+		return models.Household{}, err
+	}
+	h.ID = doc.Ref.ID
+	for _, existing := range h.MemberUIDs {
+		if existing == uid {
+			return h, nil
+		}
+	}
+	if len(h.MemberUIDs) >= MaxHouseholdMembers {
+		return models.Household{}, ErrHouseholdFull
+	}
+	displayName := strings.TrimSpace(name)
+	if displayName == "" {
+		displayName = "Family Member"
+	}
+	h.MemberUIDs = append(h.MemberUIDs, uid)
+	h.Members = append(h.Members, models.HouseholdMember{
+		UID:      uid,
+		Name:     displayName,
+		Email:    email,
+		Role:     "member",
+		JoinedAt: nowISO,
+	})
+	h.UpdatedAt = nowISO
+	if _, err := doc.Ref.Set(ctx, h); err != nil {
+		return models.Household{}, err
+	}
+	return h, nil
+}
+
+func (s *FirestoreStore) FindHouseholdByEmailAlias(ctx context.Context, alias string) (models.Household, error) {
+	if s.client == nil {
+		return models.Household{}, errors.New("firestore client is nil")
+	}
+	clean := strings.ToLower(strings.TrimSpace(alias))
+	if clean == "" {
+		return models.Household{}, ErrHouseholdNotFound
+	}
+	iter := s.client.Collection("households").Where("emailAlias", "==", clean).Limit(1).Documents(ctx)
+	defer iter.Stop()
+	doc, err := iter.Next()
+	if err == iterator.Done {
+		return models.Household{}, ErrHouseholdNotFound
+	}
+	if err != nil {
+		return models.Household{}, err
+	}
+	var h models.Household
+	if err := doc.DataTo(&h); err != nil {
+		return models.Household{}, err
+	}
+	h.ID = doc.Ref.ID
+	return h, nil
+}
+
+func (s *FirestoreStore) CreateMagicLink(ctx context.Context, link models.MagicLink) error {
+	if s.client == nil {
+		return errors.New("firestore client is nil")
+	}
+	_, err := s.client.Collection("magic_links").Doc(link.Token).Set(ctx, link)
+	return err
+}
+
+func (s *FirestoreStore) ListMagicLinks(ctx context.Context, ownerID string) ([]models.MagicLink, error) {
+	if s.client == nil {
+		return nil, errors.New("firestore client is nil")
+	}
+	iter := s.client.Collection("magic_links").Where("ownerId", "==", ownerID).Documents(ctx)
+	defer iter.Stop()
+	out := make([]models.MagicLink, 0)
+	for {
+		doc, err := iter.Next()
+		if err == iterator.Done {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		var ml models.MagicLink
+		if err := doc.DataTo(&ml); err != nil {
+			return nil, err
+		}
+		if ml.Token == "" {
+			ml.Token = doc.Ref.ID
+		}
+		out = append(out, ml)
+	}
+}
+
+func (s *FirestoreStore) GetMagicLink(ctx context.Context, token string) (models.MagicLink, error) {
+	if s.client == nil {
+		return models.MagicLink{}, errors.New("firestore client is nil")
+	}
+	snap, err := s.client.Collection("magic_links").Doc(strings.TrimSpace(token)).Get(ctx)
+	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			return models.MagicLink{}, ErrMagicLinkNotFound
+		}
+		return models.MagicLink{}, err
+	}
+	var ml models.MagicLink
+	if err := snap.DataTo(&ml); err != nil {
+		return models.MagicLink{}, err
+	}
+	ml.Token = snap.Ref.ID
+	return ml, nil
+}
+
+func (s *FirestoreStore) UpdateEventChips(ctx context.Context, ownerID, eventID string, chips []models.LogisticsChip, updatedAt string) error {
+	if s.client == nil {
+		return errors.New("firestore client is nil")
+	}
+	ref := s.client.Collection("events").Doc(eventID)
+	snap, err := ref.Get(ctx)
+	if err != nil {
+		return err
+	}
+	var ev models.HouseholdEvent
+	if err := snap.DataTo(&ev); err != nil {
+		return err
+	}
+	if ev.OwnerID != ownerID {
+		return errors.New("event owner mismatch")
+	}
+	_, err = ref.Update(ctx, []firestore.Update{
+		{Path: "logisticsChips", Value: chips},
+		{Path: "updatedAt", Value: updatedAt},
+	})
+	return err
+}
+
+func (s *FirestoreStore) SavePushSubscription(ctx context.Context, sub models.PushSubscriptionRecord) error {
+	if s.client == nil {
+		return errors.New("firestore client is nil")
+	}
+	_, err := s.client.Collection("push_subscriptions").Doc(sub.OwnerID).Set(ctx, sub)
+	return err
 }
