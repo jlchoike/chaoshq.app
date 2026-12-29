@@ -391,36 +391,6 @@ export const householdStore = {
     }
   },
 
-  async seedSampleWeek(uid: string): Promise<void> {
-    const seeded = buildSampleData(uid);
-    try {
-      const idMap = new Map<string, string>();
-      for (const ev of seeded.events) {
-        const { id, ...payload } = ev;
-        const created = await addDoc(collection(db, 'events'), payload);
-        idMap.set(id, created.id);
-      }
-      for (const t of seeded.tasks) {
-        const { id: _id, ...payload } = t;
-        await addDoc(collection(db, 'tasks'), {
-          ...payload,
-          eventId: payload.eventId ? idMap.get(payload.eventId) || '' : '',
-        });
-      }
-      for (const diff of seeded.triageDiffs) {
-        const { id: _id, ...payload } = diff;
-        await addDoc(collection(db, 'triage_diffs'), {
-          ...payload,
-          targetEventId: payload.targetEventId ? idMap.get(payload.targetEventId) || '' : '',
-        });
-      }
-      const { id: _prefId, ...prefPayload } = seeded.reminderPrefs;
-      await setDoc(doc(db, 'reminder_prefs', uid), prefPayload);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'events');
-    }
-  },
-
   async enqueueTriageDrafts(drafts: Omit<TriageDiff, 'id'>[]): Promise<number> {
     let added = 0;
     try {

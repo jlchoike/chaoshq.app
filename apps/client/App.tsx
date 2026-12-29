@@ -421,12 +421,18 @@ function AuthenticatedApp() {
         {household.authReady && household.user && household.events.length === 0 && household.triageDiffs.length === 0 && (
           <View style={styles.previewBanner} nativeID="preview-banner">
             <Text style={styles.previewText}>
-              <Text style={{ fontWeight: '700' }}>Welcome, {household.user.displayName?.split(' ')[0] || 'there'}!</Text> Your family calendar is clear. Start fresh or load a sample week to see how it feels.
+              <Text style={{ fontWeight: '700' }}>Welcome, {household.user.displayName?.split(' ')[0] || 'there'}!</Text> Your family calendar is clear and ready for real plans. Start a Playbook or pull in Google Calendar from your Inbox.
             </Text>
-            <Pressable style={styles.secondaryBtn} onPress={household.seedSampleWeek}>
-              <Ionicons name="sparkles-outline" size={14} color={COLORS.inkPrimary} />
-              <Text style={styles.secondaryBtnText}>Load Sample Week</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <Pressable style={styles.primaryBtn} onPress={() => setPlaybookModalOpen(true)}>
+                <Ionicons name="sparkles-outline" size={14} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>Start a Playbook</Text>
+              </Pressable>
+              <Pressable style={styles.secondaryBtn} onPress={() => setActiveTab('triage')}>
+                <Ionicons name="mail-unread-outline" size={14} color={COLORS.inkPrimary} />
+                <Text style={styles.secondaryBtnText}>Open Inbox</Text>
+              </Pressable>
+            </View>
           </View>
         )}
 

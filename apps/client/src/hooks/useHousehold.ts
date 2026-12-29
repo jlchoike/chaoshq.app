@@ -42,12 +42,12 @@ export function useHousehold(
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [pendingMutation, setPendingMutation] = useState<WorkspaceMutationRequest | null>(null);
 
-  const sample = useMemo(() => buildSampleData('preview'), []);
-  const [events, setEvents] = useState<HouseholdEvent[]>(sample.events);
+  const defaultPrefs = useMemo(() => buildSampleData('preview').reminderPrefs, []);
+  const [events, setEvents] = useState<HouseholdEvent[]>([]);
   const [followedEvents, setFollowedEvents] = useState<HouseholdEvent[]>([]);
-  const [tasks, setTasks] = useState<HouseholdTask[]>(sample.tasks);
-  const [triageDiffs, setTriageDiffs] = useState<TriageDiff[]>(sample.triageDiffs);
-  const [reminderPrefs, setReminderPrefs] = useState<ReminderPreferences>(sample.reminderPrefs);
+  const [tasks, setTasks] = useState<HouseholdTask[]>([]);
+  const [triageDiffs, setTriageDiffs] = useState<TriageDiff[]>([]);
+  const [reminderPrefs, setReminderPrefs] = useState<ReminderPreferences>(defaultPrefs);
 
   const loadFollowedEvents = async (u: User) => {
     try {
@@ -121,6 +121,11 @@ export function useHousehold(
         return;
       }
 
+      // Signed-in users start cleanly from their real Firestore data (never sample data)
+      setEvents([]);
+      setTasks([]);
+      setTriageDiffs([]);
+      setFollowedEvents([]);
       setAuthError(null);
       setNeedsExternalBrowser(false);
       unsubData = householdStore.subscribe(currentUser.uid, {
@@ -317,13 +322,6 @@ export function useHousehold(
     },
 
     cancelWorkspaceMutation: () => setPendingMutation(null),
-
-    seedSampleWeek: async () => {
-      const u = await ensureSignedIn();
-      if (!u) return;
-      await householdStore.seedSampleWeek(u.uid);
-      onToast('Loaded a sample week for your family.');
-    },
 
     createEvent: async (draft: Omit<HouseholdEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => {
       const u = await ensureSignedIn();

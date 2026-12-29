@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { auth, signInWithGooglePopup } from '../firebase';
+import { buildSampleData } from '../sampleData';
 import { COLORS } from '../theme';
 import type { EventCategory, LogisticsChip, RiderStatus } from '../types';
 import { formatReadableDate, formatShortWeekday, formatTime12h } from '../utils/schedule';
@@ -156,9 +157,36 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
     saveGuestName(val);
   };
 
+  const isDemoLink = token.toLowerCase() === 'demo';
+
   const loadShare = async () => {
     setLoading(true);
     setError(null);
+    if (isDemoLink) {
+      const sample = buildSampleData('preview');
+      const publicEvents: SharedEvent[] = sample.events
+        .filter((ev) => ev.visibility !== 'private_busy')
+        .map((ev) => ({
+          id: ev.id,
+          title: ev.title,
+          date: ev.date,
+          startTime: ev.startTime,
+          endTime: ev.endTime,
+          location: ev.location,
+          category: ev.category,
+          groupTag: ev.groupTag,
+          logisticsChips: ev.logisticsChips,
+          riders: ev.riders || (ev.category === 'school' ? [{ name: 'Maya', riding: true }, { name: 'Leo', riding: true }] : []),
+        }));
+      setData({
+        label: 'Sample Family & Carpool Link (Preview)',
+        permission: 'propose_changes',
+        expiresAt: new Date(Date.now() + 30 * 86400 * 1000).toISOString(),
+        events: publicEvents,
+      });
+      setLoading(false);
+      return;
+    }
     try {
       const res = await fetch(`/v1/share/${encodeURIComponent(token)}`);
       const body = await res.json();
@@ -199,6 +227,25 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
     const unclaim = chip.claimed;
     if (!unclaim && !trimmedName) {
       setBanner('Enter your name above (e.g. Sarah or Mike) before claiming a spot.');
+      return;
+    }
+    if (isDemoLink) {
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              events: prev.events.map((ev) => ({
+                ...ev,
+                logisticsChips: ev.logisticsChips.map((c) =>
+                  c.id === chip.id
+                    ? { ...c, claimed: !unclaim, assignee: unclaim ? '' : trimmedName }
+                    : c
+                ),
+              })),
+            }
+          : prev
+      );
+      setBanner(unclaim ? 'Preview: Marked spot as open again.' : `Preview: Thanks, ${trimmedName}! You're on "${chip.label}".`);
       return;
     }
     setBusyChipId(chip.id);
@@ -273,6 +320,31 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
 
   const handleToggleRider = async (ev: SharedEvent, rider: RiderStatus) => {
     if (!canClaim || busyRiderKey) return;
+    if (isDemoLink) {
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              events: prev.events.map((item) =>
+                item.id === ev.id
+                  ? {
+                      ...item,
+                      riders: (item.riders || []).map((r) =>
+                        r.name === rider.name ? { ...r, riding: !r.riding } : r
+                      ),
+                    }
+                  : item
+              ),
+            }
+          : prev
+      );
+      setBanner(
+        !rider.riding
+          ? `Preview: ${rider.name} is back on for ${formatReadableDate(ev.date)}.`
+          : `Preview: Marked ${rider.name} as NOT riding on ${formatReadableDate(ev.date)}.`
+      );
+      return;
+    }
     const key = `${ev.id}:${rider.name}`;
     setBusyRiderKey(key);
     setBanner(null);
