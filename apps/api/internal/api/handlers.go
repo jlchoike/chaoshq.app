@@ -12,6 +12,7 @@ import (
 	"firebase.google.com/go/v4/auth"
 
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/intake"
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/invites"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/models"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/reminders"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/store"
@@ -27,6 +28,7 @@ type Server struct {
 	Store              store.HouseholdStore
 	SyncEngine         synceng.Engine
 	Vision             intake.VisionConfig
+	EmailSender        invites.Sender
 	InboundEmailSecret string
 	Timezone           string
 	DistDir            string
@@ -65,6 +67,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/share/{token}/proposals", s.handleShareProposal)
 	mux.HandleFunc("POST /v1/share/{token}/follow", s.handleFollowSharedGroup)
 	mux.HandleFunc("DELETE /v1/share/{token}/follow", s.handleUnfollowSharedGroup)
+	mux.HandleFunc("POST /v1/share/{token}/invites", s.handleSendPlaybookInvites)
 	mux.HandleFunc("GET /v1/shared-groups", s.handleListSharedGroups)
 	mux.HandleFunc("GET /v1/shared-groups/events", s.handleListSharedGroupEvents)
 	mux.HandleFunc("POST /v1/shared-groups/{token}/co-organizer", s.handleSetCoOrganizer)

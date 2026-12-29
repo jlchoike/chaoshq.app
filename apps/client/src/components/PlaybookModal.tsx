@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -11,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import type { User } from 'firebase/auth';
 import { COLORS } from '../theme';
 import {
   generatePlaybookPlan,
@@ -20,33 +22,67 @@ import {
 } from '../services/playbooks';
 import { shareOrCopyText } from '../utils/pwa';
 
+interface ActivePlaybookItem {
+  token: string;
+  label: string;
+  groupTag?: string;
+  permission: 'view_only' | 'claim_logistics' | 'propose_changes';
+  isAdmin: boolean;
+  invitedEmails: { email: string; deliveryMode: string; sentAt: string }[];
+  memberCount: number;
+}
+
+interface InviteResult {
+  deliveryMode: 'email_sent' | 'mailto_fallback';
+  invited: string[];
+  mailtoUrl: string;
+  smsUrl: string;
+  warning?: string;
+}
+
 interface PlaybookModalProps {
   visible: boolean;
+  user: User | null;
   defaultStartDate: string;
   showGuide: boolean;
   onDismissGuide: () => void;
   onClose: () => void;
+  onToast: (msg: string) => void;
   onLaunchPlaybook: (
     plan: GeneratedPlaybookPlan,
     createScopedLink: boolean
   ) => Promise<{ sharePath?: string } | null>;
 }
 
+function getOrigin(): string {
+  return Platform.OS === 'web' && typeof window !== 'undefined'
+    ? window.location.origin
+    : 'https://chaoshq-hub.cloud.run';
+}
+
+function buildQuickSmsUrl(label: string, shareUrl: string): string {
+  const msg = `Join our ${label} schedule on ChaosHQ (no login needed): ${shareUrl}`;
+  return `sms:?&body=${encodeURIComponent(msg)}`;
+}
+
 /**
- * 2-step Family Playbooks gallery & wizard:
- * Step 1: Pick from 8 pre-defined workflows (School Carpool, Sports Season, etc.)
- * Step 2: Customize title, location, start date, weeks & notes, then launch all
- *         events + pre-attached "Who's On It?" pills + an optional Playbook-only
- *         scoped Magic Link ready to text to neighbors or caregivers.
+ * Family Playbooks gallery, creation wizard, and Edit & Invite manager:
+ * - Tab 1 ("New Playbook"): Pick from 8 templates, customize runs/riders, and
+ *   optionally invite neighbors by email right during creation.
+ * - Tab 2 ("My Playbooks"): Edit active playbooks, extend schedules by +2 weeks,
+ *   track invited emails, and send new Email or SMS invitations anytime.
  */
 export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   visible,
+  user,
   defaultStartDate,
   showGuide,
   onDismissGuide,
   onClose,
+  onToast,
   onLaunchPlaybook,
 }) => {
+  const [modalTab, setModalTab] = useState<'new' | 'manage'>('new');
   const [selected, setSelected] = useState<PlaybookTemplate | null>(null);
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState('');
@@ -57,9 +93,22 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   const [morningRidersText, setMorningRidersText] = useState('Maya, Leo, Sam');
   const [afternoonRidersText, setAfternoonRidersText] = useState('Maya, Leo, Sam');
   const [note, setNote] = useState('');
+  const [inviteEmailsText, setInviteEmailsText] = useState('');
   const [createScopedLink, setCreateScopedLink] = useState(true);
   const [launching, setLaunching] = useState(false);
+  const [createdShareToken, setCreatedShareToken] = useState<string | null>(null);
   const [createdShareUrl, setCreatedShareUrl] = useState<string | null>(null);
+  const [inviteResult, setInviteResult] = useState<InviteResult | null>(null);
+  const [sendingInvites, setSendingInvites] = useState(false);
+
+  // Active Playbooks (Edit & Invite tab)
+  const [activePlaybooks, setActivePlaybooks] = useState<ActivePlaybookItem[]>([]);
+  const [loadingActive, setLoadingActive] = useState(false);
+  const [editingPlaybook, setEditingPlaybook] = useState<ActivePlaybookItem | null>(null);
+  const [editEmailsText, setEditEmailsText] = useState('');
+  const [editNoteText, setEditNoteText] = useState('');
+  const [editInviteResult, setEditInviteResult] = useState<InviteResult | null>(null);
+  const [extendingToken, setExtendingToken] = useState<string | null>(null);
 
   const parseRiderNames = (raw: string): string[] =>
     raw
@@ -67,12 +116,129 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
       .map((s) => s.trim())
       .filter(Boolean);
 
+  const loadActivePlaybooks = async () => {
+    if (!user) {
+      setActivePlaybooks([]);
+      return;
+    }
+    setLoadingActive(true);
+    try {
+      const idToken = await user.getIdToken();
+      const [mlRes, sgRes] = await Promise.all([
+        fetch('/v1/magic-links', { headers: { Authorization: `Bearer ${idToken}` } }),
+        fetch('/v1/shared-groups', { headers: { Authorization: `Bearer ${idToken}` } }),
+      ]);
+      const links = mlRes.ok
+        ? (((await mlRes.json()) as { links?: { token: string; label: string; groupTag?: string; permission: ActivePlaybookItem['permission'] }[] }).links || [])
+        : [];
+      const groups = sgRes.ok
+        ? (((await sgRes.json()) as {
+            groups?: {
+              token: string;
+              ownerId: string;
+              label: string;
+              groupTag?: string;
+              permission: ActivePlaybookItem['permission'];
+              adminUids?: string[];
+              members?: { uid: string }[];
+              invitedEmails?: { email: string; deliveryMode: string; sentAt: string }[];
+            }[];
+          }).groups || [])
+        : [];
+
+      const byToken = new Map<string, ActivePlaybookItem>();
+      for (const l of links) {
+        byToken.set(l.token, {
+          token: l.token,
+          label: l.label,
+          groupTag: l.groupTag,
+          permission: l.permission,
+          isAdmin: true,
+          invitedEmails: [],
+          memberCount: 1,
+        });
+      }
+      for (const g of groups) {
+        const isAdmin = g.ownerId === user.uid || (g.adminUids || []).includes(user.uid);
+        byToken.set(g.token, {
+          token: g.token,
+          label: g.label,
+          groupTag: g.groupTag,
+          permission: g.permission || 'claim_logistics',
+          isAdmin,
+          invitedEmails: g.invitedEmails || [],
+          memberCount: (g.members || []).length || 1,
+        });
+      }
+      const list = Array.from(byToken.values());
+      setActivePlaybooks(list);
+      if (editingPlaybook) {
+        const refreshed = byToken.get(editingPlaybook.token);
+        if (refreshed) setEditingPlaybook(refreshed);
+      }
+    } catch {
+      // Offline or server unavailable
+    } finally {
+      setLoadingActive(false);
+    }
+  };
+
   useEffect(() => {
     if (visible) {
       setStartDate(defaultStartDate);
       setCreatedShareUrl(null);
+      setCreatedShareToken(null);
+      setInviteResult(null);
+      setEditInviteResult(null);
+      void loadActivePlaybooks();
     }
-  }, [visible, defaultStartDate]);
+  }, [visible, defaultStartDate, user]);
+
+  const sendInvitesForToken = async (
+    token: string,
+    rawEmails: string,
+    personalNote: string
+  ): Promise<InviteResult | null> => {
+    if (!user || !rawEmails.trim()) return null;
+    setSendingInvites(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/v1/share/${encodeURIComponent(token)}/invites`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          emails: [rawEmails],
+          organizerName: user.displayName || user.email || 'Organizer',
+          personalNote: personalNote.trim(),
+          origin: getOrigin(),
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as Partial<InviteResult> & { error?: string };
+      if (!res.ok) {
+        onToast(body.error || 'Could not prepare email invitations.');
+        return null;
+      }
+      const result: InviteResult = {
+        deliveryMode: body.deliveryMode || 'mailto_fallback',
+        invited: body.invited || [],
+        mailtoUrl: body.mailtoUrl || '',
+        smsUrl: body.smsUrl || '',
+        warning: body.warning,
+      };
+      if (result.deliveryMode === 'email_sent') {
+        onToast(`Sent email invites to ${result.invited.length} ${result.invited.length === 1 ? 'person' : 'people'}!`);
+      } else {
+        onToast(`Saved ${result.invited.length} ${result.invited.length === 1 ? 'invite' : 'invites'} — tap "Open Email App" to send.`);
+      }
+      void loadActivePlaybooks();
+      return result;
+    } finally {
+      setSendingInvites(false);
+    }
+  };
 
   const chooseTemplate = (tpl: PlaybookTemplate) => {
     setSelected(tpl);
@@ -84,8 +250,11 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
     setMorningRidersText('Maya, Leo, Sam');
     setAfternoonRidersText('Maya, Leo, Sam');
     setNote('');
+    setInviteEmailsText('');
     setCreateScopedLink(true);
     setCreatedShareUrl(null);
+    setCreatedShareToken(null);
+    setInviteResult(null);
   };
 
   const previewPlan = useMemo(() => {
@@ -126,11 +295,15 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
       });
       const res = await onLaunchPlaybook(plan, createScopedLink);
       if (res?.sharePath) {
-        const origin =
-          Platform.OS === 'web' && typeof window !== 'undefined'
-            ? window.location.origin
-            : 'https://chaoshq-hub.cloud.run';
-        setCreatedShareUrl(`${origin}${res.sharePath}`);
+        const token = res.sharePath.replace(/^\/share\//, '').trim();
+        setCreatedShareToken(token);
+        setCreatedShareUrl(`${getOrigin()}${res.sharePath}`);
+        if (inviteEmailsText.trim() && token) {
+          const sent = await sendInvitesForToken(token, inviteEmailsText, note);
+          if (sent) setInviteResult(sent);
+        } else {
+          void loadActivePlaybooks();
+        }
       } else {
         setSelected(null);
         onClose();
@@ -148,9 +321,37 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
     });
   };
 
+  const handleExtendActive = async (pb: ActivePlaybookItem) => {
+    if (!user || extendingToken) return;
+    setExtendingToken(pb.token);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/v1/shared-groups/${encodeURIComponent(pb.token)}/extend`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ weeks: 2 }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { createdCount?: number; error?: string };
+      if (!res.ok) {
+        onToast(body.error || 'Could not extend this playbook.');
+        return;
+      }
+      onToast(`Extended "${pb.label}" by 2 weeks (${body.createdCount || 0} open runs added).`);
+    } finally {
+      setExtendingToken(null);
+    }
+  };
+
   const resetAndClose = () => {
     setSelected(null);
+    setEditingPlaybook(null);
     setCreatedShareUrl(null);
+    setCreatedShareToken(null);
+    setInviteResult(null);
+    setEditInviteResult(null);
     onClose();
   };
 
@@ -160,8 +361,15 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
         <View style={styles.card} accessible aria-modal={true} role="dialog">
           <View style={styles.headerRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-              {selected && !createdShareUrl && (
-                <Pressable onPress={() => setSelected(null)} style={styles.backBtn}>
+              {((selected && !createdShareUrl) || editingPlaybook) && (
+                <Pressable
+                  onPress={() => {
+                    setSelected(null);
+                    setEditingPlaybook(null);
+                    setEditInviteResult(null);
+                  }}
+                  style={styles.backBtn}
+                >
                   <Ionicons name="arrow-back" size={18} color={COLORS.inkPrimary} />
                 </Pressable>
               )}
@@ -170,8 +378,12 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                 <Text style={styles.title}>
                   {createdShareUrl
                     ? `${title || selected?.name} is ready!`
+                    : editingPlaybook
+                    ? `Edit & Invite · ${editingPlaybook.label}`
                     : selected
                     ? `Set up ${selected.name}`
+                    : modalTab === 'manage'
+                    ? 'My Active Playbooks'
                     : 'Start a pre-built workflow'}
                 </Text>
               </View>
@@ -181,26 +393,284 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
             </Pressable>
           </View>
 
+          {!selected && !createdShareUrl && !editingPlaybook && (
+            <View style={{ flexDirection: 'row', gap: 6, backgroundColor: COLORS.subtle, padding: 4, borderRadius: 10 }}>
+              <Pressable
+                style={{
+                  flex: 1,
+                  paddingVertical: 7,
+                  borderRadius: 8,
+                  alignItems: 'center',
+                  backgroundColor: modalTab === 'new' ? COLORS.surface : 'transparent',
+                }}
+                onPress={() => setModalTab('new')}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: modalTab === 'new' ? COLORS.inkPrimary : COLORS.inkMuted }}>
+                  New Playbook
+                </Text>
+              </Pressable>
+              <Pressable
+                style={{
+                  flex: 1,
+                  paddingVertical: 7,
+                  borderRadius: 8,
+                  alignItems: 'center',
+                  backgroundColor: modalTab === 'manage' ? COLORS.surface : 'transparent',
+                }}
+                onPress={() => {
+                  setModalTab('manage');
+                  void loadActivePlaybooks();
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: modalTab === 'manage' ? COLORS.inkPrimary : COLORS.inkMuted }}>
+                  My Playbooks ({activePlaybooks.length})
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
           {createdShareUrl ? (
-            <View style={{ gap: 12, marginTop: 6 }}>
+            <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 12, marginTop: 4 }}>
               <Text style={styles.subtitle}>
-                Your runs and Who's On It? spots are on the calendar. Text this private-safe Magic Link to {selected?.shareAudience.toLowerCase()} — they'll only see this playbook (never the rest of your family calendar).
+                Your runs and Who's On It? spots are on the calendar. Invite {selected?.shareAudience.toLowerCase()} by email or text — they'll only see this playbook.
               </Text>
               <View style={styles.urlBox}>
                 <Text style={styles.urlText} selectable>
                   {createdShareUrl}
                 </Text>
               </View>
-              <View style={styles.footerRow}>
+
+              {inviteResult ? (
+                <View style={[styles.guideBox, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.sage }}>
+                    {inviteResult.deliveryMode === 'email_sent'
+                      ? `Email invites sent to ${inviteResult.invited.join(', ')}`
+                      : `Email draft ready for ${inviteResult.invited.join(', ')}`}
+                  </Text>
+                  {inviteResult.warning ? (
+                    <Text style={{ fontSize: 12, color: COLORS.inkSecondary }}>{inviteResult.warning}</Text>
+                  ) : null}
+                  {inviteResult.deliveryMode === 'mailto_fallback' && inviteResult.mailtoUrl ? (
+                    <Pressable
+                      style={[styles.primaryBtn, { alignSelf: 'flex-start', marginTop: 4 }]}
+                      onPress={() => Linking.openURL(inviteResult.mailtoUrl)}
+                    >
+                      <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
+                      <Text style={styles.primaryBtnText}>Open Email App to Send</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : createdShareToken ? (
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.label}>Invite people by email (comma-separated)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={inviteEmailsText}
+                    onChangeText={setInviteEmailsText}
+                    placeholder="e.g., sarah@gmail.com, mike@yahoo.com"
+                    autoCapitalize="none"
+                  />
+                  <Pressable
+                    style={[styles.secondaryBtn, { alignSelf: 'flex-start' }]}
+                    disabled={sendingInvites || !inviteEmailsText.trim()}
+                    onPress={async () => {
+                      const sent = await sendInvitesForToken(createdShareToken, inviteEmailsText, note);
+                      if (sent) setInviteResult(sent);
+                    }}
+                  >
+                    <Ionicons name="mail-outline" size={15} color={COLORS.inkPrimary} />
+                    <Text style={styles.secondaryBtnText}>
+                      {sendingInvites ? 'Preparing...' : 'Send Email Invites'}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              <View style={[styles.footerRow, { flexWrap: 'wrap' }]}>
                 <Pressable style={styles.secondaryBtn} onPress={resetAndClose}>
                   <Text style={styles.secondaryBtnText}>Done</Text>
                 </Pressable>
+                <Pressable
+                  style={styles.secondaryBtn}
+                  onPress={() => Linking.openURL(buildQuickSmsUrl(title || selected?.defaultTitle || 'Playbook', createdShareUrl))}
+                >
+                  <Ionicons name="chatbubble-outline" size={15} color={COLORS.inkPrimary} />
+                  <Text style={styles.secondaryBtnText}>Text via SMS</Text>
+                </Pressable>
                 <Pressable style={styles.sageBtn} onPress={handleShareCreatedLink}>
                   <Ionicons name="share-outline" size={16} color="#FFFFFF" />
-                  <Text style={styles.primaryBtnText}>Text / Copy Link</Text>
+                  <Text style={styles.primaryBtnText}>Copy Link</Text>
                 </Pressable>
               </View>
-            </View>
+            </ScrollView>
+          ) : editingPlaybook ? (
+            <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={{ gap: 12 }}>
+              <View style={styles.urlBox}>
+                <Text style={styles.urlText} selectable>
+                  {`${getOrigin()}/share/${editingPlaybook.token}`}
+                </Text>
+              </View>
+
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {editingPlaybook.isAdmin && (
+                  <Pressable
+                    style={[styles.secondaryBtn, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}
+                    onPress={() => handleExtendActive(editingPlaybook)}
+                    disabled={extendingToken === editingPlaybook.token}
+                  >
+                    <Ionicons name="calendar-outline" size={14} color={COLORS.sage} />
+                    <Text style={[styles.secondaryBtnText, { color: COLORS.sage }]}>
+                      {extendingToken === editingPlaybook.token ? 'Extending...' : '+ Extend 2 Weeks'}
+                    </Text>
+                  </Pressable>
+                )}
+                <Pressable
+                  style={styles.secondaryBtn}
+                  onPress={() =>
+                    Linking.openURL(
+                      buildQuickSmsUrl(editingPlaybook.label, `${getOrigin()}/share/${editingPlaybook.token}`)
+                    )
+                  }
+                >
+                  <Ionicons name="chatbubble-outline" size={14} color={COLORS.inkPrimary} />
+                  <Text style={styles.secondaryBtnText}>Text via SMS</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.secondaryBtn}
+                  onPress={async () => {
+                    const url = `${getOrigin()}/share/${editingPlaybook.token}`;
+                    await shareOrCopyText({
+                      title: `ChaosHQ — ${editingPlaybook.label}`,
+                      text: `Join our ${editingPlaybook.label} schedule (no login needed): ${url}`,
+                    });
+                    onToast('Copied Playbook link!');
+                  }}
+                >
+                  <Ionicons name="copy-outline" size={14} color={COLORS.inkPrimary} />
+                  <Text style={styles.secondaryBtnText}>Copy Link</Text>
+                </Pressable>
+              </View>
+
+              {editingPlaybook.invitedEmails.length > 0 && (
+                <View style={{ gap: 5 }}>
+                  <Text style={styles.label}>Previously invited ({editingPlaybook.invitedEmails.length})</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {editingPlaybook.invitedEmails.map((inv) => (
+                      <View
+                        key={inv.email}
+                        style={{
+                          backgroundColor: COLORS.subtle,
+                          paddingHorizontal: 9,
+                          paddingVertical: 4,
+                          borderRadius: 999,
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, color: COLORS.inkPrimary, fontWeight: '600' }}>
+                          {inv.email}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              )}
+
+              {editingPlaybook.isAdmin && (
+                <View style={{ gap: 8, paddingTop: 4 }}>
+                  <Text style={styles.label}>Invite people by email (comma-separated)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={editEmailsText}
+                    onChangeText={setEditEmailsText}
+                    placeholder="e.g., sarah@gmail.com, coach@oakridge.edu"
+                    autoCapitalize="none"
+                  />
+                  <Text style={styles.label}>Personal note (optional)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={editNoteText}
+                    onChangeText={setEditNoteText}
+                    placeholder="e.g., Tap any open AM or PM spot to claim a day!"
+                    maxLength={200}
+                  />
+                  <Pressable
+                    style={[styles.primaryBtn, (!editEmailsText.trim() || sendingInvites) && { opacity: 0.6 }]}
+                    disabled={!editEmailsText.trim() || sendingInvites}
+                    onPress={async () => {
+                      const sent = await sendInvitesForToken(editingPlaybook.token, editEmailsText, editNoteText);
+                      if (sent) {
+                        setEditInviteResult(sent);
+                        setEditEmailsText('');
+                      }
+                    }}
+                  >
+                    <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
+                    <Text style={styles.primaryBtnText}>
+                      {sendingInvites ? 'Sending...' : 'Send Email Invites'}
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {editInviteResult && (
+                <View style={[styles.guideBox, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.sage }}>
+                    {editInviteResult.deliveryMode === 'email_sent'
+                      ? `Sent invites to ${editInviteResult.invited.join(', ')}`
+                      : `Ready to email ${editInviteResult.invited.join(', ')}`}
+                  </Text>
+                  {editInviteResult.deliveryMode === 'mailto_fallback' && editInviteResult.mailtoUrl ? (
+                    <Pressable
+                      style={[styles.primaryBtn, { alignSelf: 'flex-start', marginTop: 4 }]}
+                      onPress={() => Linking.openURL(editInviteResult.mailtoUrl)}
+                    >
+                      <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
+                      <Text style={styles.primaryBtnText}>Open Email App to Send</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              )}
+            </ScrollView>
+          ) : !selected && modalTab === 'manage' ? (
+            <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={styles.grid}>
+              {!user ? (
+                <Text style={styles.subtitle}>Sign in with Google to view and invite people to your active Playbooks.</Text>
+              ) : loadingActive ? (
+                <Text style={styles.subtitle}>Loading your active playbooks...</Text>
+              ) : activePlaybooks.length === 0 ? (
+                <View style={{ gap: 8, paddingVertical: 12 }}>
+                  <Text style={styles.subtitle}>
+                    You haven't launched a Playbook with a share link yet. Start one from the New Playbook tab!
+                  </Text>
+                  <Pressable style={[styles.primaryBtn, { alignSelf: 'flex-start' }]} onPress={() => setModalTab('new')}>
+                    <Text style={styles.primaryBtnText}>Browse Playbooks</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                activePlaybooks.map((pb) => (
+                  <Pressable
+                    key={pb.token}
+                    style={styles.tplCard}
+                    onPress={() => {
+                      setEditingPlaybook(pb);
+                      setEditEmailsText('');
+                      setEditNoteText('');
+                      setEditInviteResult(null);
+                    }}
+                  >
+                    <View style={styles.tplIcon}>
+                      <Ionicons name="people-outline" size={18} color={COLORS.sage} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.tplName}>{pb.label}</Text>
+                      <Text style={styles.tplTagline}>
+                        {pb.invitedEmails.length} invited · {pb.memberCount} {pb.memberCount === 1 ? 'member' : 'members'} · Tap to invite or extend
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={COLORS.inkMuted} />
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
           ) : !selected ? (
             <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={styles.grid}>
               {showGuide && (
@@ -222,13 +692,13 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                       <Text style={{ fontWeight: '700' }}>2. Auto-build runs</Text> with Who's On It? spots ready to claim
                     </Text>
                     <Text style={styles.guideStepText}>
-                      <Text style={{ fontWeight: '700' }}>3. Text 1 private link</Text> — neighbors & sitters see ONLY that playbook (no login!)
+                      <Text style={{ fontWeight: '700' }}>3. Invite by email or text</Text> — neighbors see ONLY that playbook (no login!)
                     </Text>
                   </View>
                 </View>
               )}
               <Text style={styles.subtitle}>
-                Pick a routine below to generate recurring plans, Who's On It? helper spots, and a scoped Magic Link in one tap.
+                Pick a routine below to generate recurring plans, Who's On It? helper spots, and email/text invites in one tap.
               </Text>
               {PLAYBOOK_TEMPLATES.map((tpl) => (
                 <Pressable
@@ -371,6 +841,19 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                 </View>
                 <Switch value={createScopedLink} onValueChange={setCreateScopedLink} />
               </View>
+
+              {createScopedLink && (
+                <View style={{ gap: 5 }}>
+                  <Text style={styles.label}>Invite people by email now (optional, comma-separated)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={inviteEmailsText}
+                    onChangeText={setInviteEmailsText}
+                    placeholder="e.g., sarah@gmail.com, mike@yahoo.com"
+                    autoCapitalize="none"
+                  />
+                </View>
+              )}
 
               {previewPlan && (
                 <View style={styles.previewPill}>

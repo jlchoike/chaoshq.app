@@ -561,10 +561,12 @@ function AuthenticatedApp() {
 
       <PlaybookModal
         visible={playbookModalOpen}
+        user={household.user}
         defaultStartDate={selectedDate}
         showGuide={shouldShowPlaybookGuide(guideState)}
         onDismissGuide={() => setGuideState((cur) => dismissPlaybookGuide(cur))}
         onClose={() => setPlaybookModalOpen(false)}
+        onToast={showToast}
         onLaunchPlaybook={household.launchPlaybook}
       />
 

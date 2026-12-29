@@ -14,6 +14,7 @@ import (
 
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/api"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/intake"
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/invites"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/store"
 	synceng "github.com/jlchoike/chaoshq.app/apps/api/internal/sync"
 )
@@ -63,6 +64,12 @@ func main() {
 		InboundEmailSecret: os.Getenv("INBOUND_EMAIL_SECRET"),
 		Timezone:           tz,
 		DistDir:            "dist",
+	}
+	if resendKey := os.Getenv("RESEND_API_KEY"); resendKey != "" {
+		srv.EmailSender = &invites.ResendSender{
+			APIKey: resendKey,
+			From:   os.Getenv("INVITE_FROM_EMAIL"),
+		}
 	}
 
 	if cfg.ProjectID != "" {

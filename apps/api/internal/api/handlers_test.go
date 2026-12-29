@@ -344,6 +344,29 @@ func (f *fakeStore) SetSharedGroupCoOrganizer(_ context.Context, token, actorUID
 	return g, nil
 }
 
+func (f *fakeStore) RecordSharedGroupInvites(_ context.Context, link models.MagicLink, records []models.SharedInviteRecord, nowISO string) (models.SharedGroup, error) {
+	if f.sharedGroups == nil {
+		f.sharedGroups = make(map[string]models.SharedGroup)
+	}
+	g, ok := f.sharedGroups[link.Token]
+	if !ok {
+		g = models.SharedGroup{
+			Token:        link.Token,
+			OwnerID:      link.OwnerID,
+			Label:        link.Label,
+			GroupTag:     link.GroupTag,
+			Permission:   link.Permission,
+			AdminUIDs:    []string{link.OwnerID},
+			FollowerUIDs: []string{link.OwnerID},
+			Members:      []models.SharedGroupMember{{UID: link.OwnerID, Name: "Organizer", Role: "organizer", JoinedAt: nowISO}},
+		}
+	}
+	g.InvitedEmails = append(g.InvitedEmails, records...)
+	g.UpdatedAt = nowISO
+	f.sharedGroups[link.Token] = g
+	return g, nil
+}
+
 func newTestServer(v TokenVerifier, st store.HouseholdStore, now time.Time) *Server {
 	return &Server{
 		AuthClient: v,
@@ -737,5 +760,80 @@ func TestSharedGroupsFollowCoOrganizerAndExtend(t *testing.T) {
 	_ = json.Unmarshal(extRec.Body.Bytes(), &extResp)
 	if extResp.CreatedCount != 2 || extResp.WeeksAdded != 2 {
 		t.Fatalf("expected 2 created runs for 2 weeks, got %+v", extResp)
+	}
+}
+
+type fakeEmailSender struct {
+	sentTo      []string
+	lastSubject string
+}
+
+func (f *fakeEmailSender) Send(_ context.Context, to []string, subject, _, _ string) error {
+	f.sentTo = append(f.sentTo, to...)
+	f.lastSubject = subject
+	return nil
+}
+
+func TestSendPlaybookInvitesMailtoFallbackAndDirectEmail(t *testing.T) {
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	st := &fakeStore{
+		magicLinks: map[string]models.MagicLink{
+			"tok-carpool": {
+				Token:      "tok-carpool",
+				OwnerID:    "org-1",
+				Label:      "Oak Ridge Carpool",
+				Permission: "propose_changes",
+				GroupTag:   "oak-ridge-carpool",
+				ExpiresAt:  "2027-01-30T00:00:00Z",
+			},
+		},
+	}
+
+	// 1. Without EmailSender -> records invites & returns mailto_fallback + smsUrl
+	srv := newTestServer(fakeVerifier{uid: "org-1"}, st, now)
+	req := httptest.NewRequest(http.MethodPost, "/v1/share/tok-carpool/invites", bytes.NewBufferString(`{"emails":["sarah@gmail.com, mike@yahoo.com"],"organizerName":"Jamie","personalNote":"Grab Mon or Wed AM!"}`))
+	req.Header.Set("Authorization", "Bearer good")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("fallback invite status = %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp1 struct {
+		DeliveryMode string   `json:"deliveryMode"`
+		Invited      []string `json:"invited"`
+		MailtoURL    string   `json:"mailtoUrl"`
+		SMSURL       string   `json:"smsUrl"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &resp1)
+	if resp1.DeliveryMode != "mailto_fallback" || len(resp1.Invited) != 2 || resp1.MailtoURL == "" || resp1.SMSURL == "" {
+		t.Fatalf("unexpected fallback response: %+v", resp1)
+	}
+
+	// 2. With EmailSender configured -> sends directly and returns email_sent
+	sender := &fakeEmailSender{}
+	srv.EmailSender = sender
+	req2 := httptest.NewRequest(http.MethodPost, "/v1/share/tok-carpool/invites", bytes.NewBufferString(`{"emails":["alex@example.com"],"organizerName":"Jamie"}`))
+	req2.Header.Set("Authorization", "Bearer good")
+	rec2 := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("direct invite status = %d: %s", rec2.Code, rec2.Body.String())
+	}
+	var resp2 struct {
+		DeliveryMode string `json:"deliveryMode"`
+	}
+	_ = json.Unmarshal(rec2.Body.Bytes(), &resp2)
+	if resp2.DeliveryMode != "email_sent" || len(sender.sentTo) != 1 || sender.sentTo[0] != "alex@example.com" {
+		t.Fatalf("expected direct email_sent to alex@example.com, got resp=%+v sentTo=%v", resp2, sender.sentTo)
+	}
+
+	// 3. Unauthorized non-admin cannot send invites -> 403
+	srv.AuthClient = fakeVerifier{uid: "stranger-9"}
+	req3 := httptest.NewRequest(http.MethodPost, "/v1/share/tok-carpool/invites", bytes.NewBufferString(`{"emails":["x@y.com"]}`))
+	req3.Header.Set("Authorization", "Bearer good")
+	rec3 := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec3, req3)
+	if rec3.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for unauthorized invite, got %d", rec3.Code)
 	}
 }

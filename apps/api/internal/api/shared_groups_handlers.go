@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/invites"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/models"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/share"
 )
@@ -270,5 +271,100 @@ func (s *Server) handleExtendSharedGroup(w http.ResponseWriter, r *http.Request)
 		"ok":           true,
 		"createdCount": createdCount,
 		"weeksAdded":   weeks,
+	})
+}
+
+// handleSendPlaybookInvites records and dispatches email invitations for a
+// specific Playbook Magic Link. When Server.EmailSender (e.g. Resend) is
+// configured, emails are delivered server-side; otherwise the handler records
+// the invitees and returns ready-to-open mailto: and sms: links so parents can
+// send invitations immediately at $0 cost.
+func (s *Server) handleSendPlaybookInvites(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	link, ok := s.loadValidMagicLink(w, r)
+	if !ok {
+		return
+	}
+
+	// Only the Organizer or a promoted Co-Organizer may send invites for this playbook
+	allowed := link.OwnerID == uid
+	if !allowed {
+		if g, err := s.Store.GetSharedGroup(r.Context(), link.Token); err == nil && isGroupAdmin(g, uid) {
+			allowed = true
+		}
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an organizer or co-organizer can send invitations"})
+		return
+	}
+
+	var body struct {
+		Emails        []string `json:"emails"`
+		OrganizerName string   `json:"organizerName"`
+		PersonalNote  string   `json:"personalNote"`
+		Origin        string   `json:"origin"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+
+	recipients := invites.ParseEmailList(body.Emails)
+	if len(recipients) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "please enter at least one valid email address"})
+		return
+	}
+
+	origin := strings.TrimRight(strings.TrimSpace(body.Origin), "/")
+	if origin == "" {
+		origin = "https://chaoshq-hub.cloud.run"
+	}
+	shareURL := fmt.Sprintf("%s/share/%s", origin, link.Token)
+	built := invites.BuildInvite(invites.InviteContent{
+		PlaybookTitle: link.Label,
+		OrganizerName: body.OrganizerName,
+		ShareURL:      shareURL,
+		PersonalNote:  body.PersonalNote,
+		Permission:    link.Permission,
+	}, recipients)
+
+	deliveryMode := "mailto_fallback"
+	warning := ""
+	if s.EmailSender != nil {
+		if err := s.EmailSender.Send(r.Context(), recipients, built.Subject, built.TextBody, built.HTMLBody); err != nil {
+			warning = "Direct email send failed; use the pre-filled email button below instead."
+		} else {
+			deliveryMode = "email_sent"
+		}
+	}
+
+	nowISO := s.now().UTC().Format(time.RFC3339)
+	records := make([]models.SharedInviteRecord, 0, len(recipients))
+	for _, em := range recipients {
+		records = append(records, models.SharedInviteRecord{
+			Email:        em,
+			InvitedByUID: uid,
+			DeliveryMode: deliveryMode,
+			SentAt:       nowISO,
+		})
+	}
+	group, err := s.Store.RecordSharedGroupInvites(r.Context(), link, records, nowISO)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save invitations"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":           true,
+		"deliveryMode": deliveryMode,
+		"invited":      recipients,
+		"mailtoUrl":    built.MailtoURL,
+		"smsUrl":       built.SMSURL,
+		"subject":      built.Subject,
+		"warning":      warning,
+		"group":        group,
 	})
 }

@@ -56,6 +56,7 @@ type HouseholdStore interface {
 	ListUserSharedGroups(ctx context.Context, uid string) ([]models.SharedGroup, error)
 	GetSharedGroup(ctx context.Context, token string) (models.SharedGroup, error)
 	SetSharedGroupCoOrganizer(ctx context.Context, token, actorUID, targetUID string, promote bool, nowISO string) (models.SharedGroup, error)
+	RecordSharedGroupInvites(ctx context.Context, link models.MagicLink, records []models.SharedInviteRecord, nowISO string) (models.SharedGroup, error)
 
 	// Web Push Subscriptions
 	SavePushSubscription(ctx context.Context, sub models.PushSubscriptionRecord) error
@@ -717,6 +718,52 @@ func (s *FirestoreStore) SetSharedGroupCoOrganizer(
 			} else {
 				g.Members[i].Role = "follower"
 			}
+		}
+	}
+	g.UpdatedAt = nowISO
+	if _, err := s.client.Collection("shared_groups").Doc(g.Token).Set(ctx, g); err != nil {
+		return models.SharedGroup{}, err
+	}
+	return g, nil
+}
+
+func (s *FirestoreStore) RecordSharedGroupInvites(
+	ctx context.Context,
+	link models.MagicLink,
+	records []models.SharedInviteRecord,
+	nowISO string,
+) (models.SharedGroup, error) {
+	if s.client == nil {
+		return models.SharedGroup{}, errors.New("firestore client is nil")
+	}
+	g, err := s.GetSharedGroup(ctx, link.Token)
+	if err != nil {
+		// Initialize the SharedGroup document if nobody has followed yet
+		g = models.SharedGroup{
+			Token:        link.Token,
+			OwnerID:      link.OwnerID,
+			Label:        link.Label,
+			GroupTag:     link.GroupTag,
+			Permission:   link.Permission,
+			AdminUIDs:    []string{link.OwnerID},
+			FollowerUIDs: []string{link.OwnerID},
+			Members: []models.SharedGroupMember{
+				{UID: link.OwnerID, Name: "Organizer", Role: "organizer", JoinedAt: nowISO},
+			},
+			UpdatedAt: nowISO,
+		}
+	}
+	existing := make(map[string]int, len(g.InvitedEmails))
+	for i, inv := range g.InvitedEmails {
+		existing[strings.ToLower(inv.Email)] = i
+	}
+	for _, rec := range records {
+		key := strings.ToLower(rec.Email)
+		if idx, ok := existing[key]; ok {
+			g.InvitedEmails[idx] = rec
+		} else {
+			existing[key] = len(g.InvitedEmails)
+			g.InvitedEmails = append(g.InvitedEmails, rec)
 		}
 	}
 	g.UpdatedAt = nowISO
