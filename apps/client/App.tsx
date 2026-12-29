@@ -19,6 +19,19 @@ import { COLORS } from './src/theme';
 import type { NavTab } from './src/types';
 import { formatDateISO } from './src/utils/schedule';
 import { WorkspaceConfirmModal } from './src/components/WorkspaceConfirmModal';
+import { WelcomeTourModal } from './src/components/WelcomeTourModal';
+import { ScreenGuideOverlay } from './src/components/ScreenGuideOverlay';
+import {
+  advanceWelcomeStep,
+  completeWelcome,
+  dismissScreenTip,
+  loadPersistedGuideState,
+  persistGuideState,
+  previousWelcomeStep,
+  replayAllGuides,
+  shouldShowScreenTip,
+  WELCOME_STEPS,
+} from './src/services/guideEngine';
 import { BoardScreen } from './src/screens/BoardScreen';
 import { TriageScreen } from './src/screens/TriageScreen';
 import { PaperBridgeScreen } from './src/screens/PaperBridgeScreen';
@@ -31,6 +44,42 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('day');
   const [selectedDate, setSelectedDate] = useState<string>(() => formatDateISO(new Date()));
   const [toast, setToast] = useState<string | null>(null);
+  const [guideState, setGuideState] = useState(() => loadPersistedGuideState());
+
+  useEffect(() => {
+    persistGuideState(guideState);
+  }, [guideState]);
+
+  const handleTourNext = () => {
+    setGuideState((cur) => {
+      const next = advanceWelcomeStep(cur);
+      if (next.welcomeOpen) {
+        const target = WELCOME_STEPS[next.welcomeStep]?.targetTab;
+        if (target) setActiveTab(target);
+      } else {
+        setActiveTab('day');
+      }
+      return next;
+    });
+  };
+
+  const handleTourBack = () => {
+    setGuideState((cur) => {
+      const prev = previousWelcomeStep(cur);
+      const target = WELCOME_STEPS[prev.welcomeStep]?.targetTab;
+      if (target) setActiveTab(target);
+      return prev;
+    });
+  };
+
+  const handleTourSkip = () => {
+    setGuideState((cur) => completeWelcome(cur));
+  };
+
+  const handleReplayGuides = () => {
+    setActiveTab('day');
+    setGuideState(replayAllGuides());
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -48,7 +97,7 @@ export default function App() {
     styleEl.textContent = `
       @media print {
         body { background: #ffffff !important; }
-        #top-header, #mobile-nav, #preview-banner, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #toast-bar {
+        #top-header, #mobile-nav, #preview-banner, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #screen-guide-overlay, #toast-bar {
           display: none !important;
         }
       }
@@ -133,17 +182,28 @@ export default function App() {
             </View>
           )}
 
-          {household.user ? (
-            <Pressable style={styles.secondaryBtn} onPress={household.signOut}>
-              <Ionicons name="log-out-outline" size={15} color={COLORS.inkPrimary} />
-              <Text style={styles.secondaryBtnText}>Sign out</Text>
+          <View style={styles.headerActions}>
+            <Pressable
+              style={styles.guideBtn}
+              onPress={handleReplayGuides}
+              accessibilityLabel="Open quick guide"
+            >
+              <Ionicons name="help-circle-outline" size={16} color={COLORS.inkSecondary} />
+              {isDesktop && <Text style={styles.guideBtnText}>Guide</Text>}
             </Pressable>
-          ) : (
-            <Pressable style={styles.primaryBtn} onPress={household.signIn}>
-              <Ionicons name="log-in-outline" size={15} color="#FFFFFF" />
-              <Text style={styles.primaryBtnText}>Sign in with Google</Text>
-            </Pressable>
-          )}
+
+            {household.user ? (
+              <Pressable style={styles.secondaryBtn} onPress={household.signOut}>
+                <Ionicons name="log-out-outline" size={15} color={COLORS.inkPrimary} />
+                <Text style={styles.secondaryBtnText}>Sign out</Text>
+              </Pressable>
+            ) : (
+              <Pressable style={styles.primaryBtn} onPress={household.signIn}>
+                <Ionicons name="log-in-outline" size={15} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>Sign in with Google</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       </View>
 
@@ -202,6 +262,12 @@ export default function App() {
             </Pressable>
           </View>
         )}
+
+        <ScreenGuideOverlay
+          tab={activeTab}
+          visible={shouldShowScreenTip(guideState, activeTab)}
+          onDismiss={() => setGuideState((cur) => dismissScreenTip(cur, activeTab))}
+        />
 
         {(activeTab === 'day' || activeTab === 'week' || activeTab === 'month') && (
           <BoardScreen
@@ -266,6 +332,14 @@ export default function App() {
         busy={household.workspaceBusy}
         onCancel={household.cancelWorkspaceMutation}
         onConfirm={household.confirmWorkspaceMutation}
+      />
+
+      <WelcomeTourModal
+        visible={guideState.welcomeOpen}
+        stepIndex={guideState.welcomeStep}
+        onNext={handleTourNext}
+        onBack={handleTourBack}
+        onSkip={handleTourSkip}
       />
 
       {!isDesktop && (
@@ -344,6 +418,9 @@ const styles = StyleSheet.create({
   navPillTextActive: { color: COLORS.inkPrimary, fontWeight: '700' },
   badge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 999, backgroundColor: COLORS.triage, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  guideBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.subtle, borderWidth: 1, borderColor: COLORS.borderSubtle, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
+  guideBtnText: { color: COLORS.inkSecondary, fontSize: 12, fontWeight: '600' },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.inkPrimary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
   primaryBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
   secondaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 8 },
