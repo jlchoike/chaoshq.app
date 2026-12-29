@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "innate-runway-ttpdm",
+    "production": "innate-runway-ttpdm"
+  }
+}

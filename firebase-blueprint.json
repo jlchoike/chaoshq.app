@@ -1,0 +1,329 @@
+{
+  "entities": {
+    "HouseholdEvent": {
+      "title": "Household Event",
+      "description": "A scheduled household event with logistics chips and visibility controls.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the household member who owns this event",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Event title",
+          "maxLength": 140
+        },
+        "date": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD in household timezone",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "startTime": {
+          "type": "string",
+          "description": "24-hour start time HH:MM",
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "endTime": {
+          "type": "string",
+          "description": "24-hour end time HH:MM",
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "location": {
+          "type": "string",
+          "description": "Venue or address",
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "description": "Event category (sports, school, family, medical, work, errands)",
+          "maxLength": 32
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Visibility boundary (family_shared or private_busy)",
+          "maxLength": 24
+        },
+        "source": {
+          "type": "string",
+          "description": "Origin source (manual, sms, ics, paper, flyer)",
+          "maxLength": 24
+        },
+        "logisticsChips": {
+          "type": "array",
+          "description": "Attached logistics chips (driver, pickup, bring, carpool, snack, custom)"
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional household notes",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp when created",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp when last updated",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "date",
+        "startTime",
+        "endTime",
+        "category",
+        "visibility",
+        "source",
+        "logisticsChips",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HouseholdTask": {
+      "title": "Household Task",
+      "description": "A linked or standalone household task with optional relative event offset.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the task owner",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Task description",
+          "maxLength": 160
+        },
+        "dueDate": {
+          "type": "string",
+          "description": "ISO due date YYYY-MM-DD",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "dueTime": {
+          "type": "string",
+          "description": "Optional HH:MM reminder time",
+          "maxLength": 10
+        },
+        "eventId": {
+          "type": "string",
+          "description": "Optional linked HouseholdEvent document ID",
+          "maxLength": 128
+        },
+        "relativeOffsetMinutes": {
+          "type": "number",
+          "description": "Minutes before linked event start time"
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Completion state"
+        },
+        "assignee": {
+          "type": "string",
+          "description": "Household member name",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp when created",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp when last updated",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "dueDate",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TriageDiff": {
+      "title": "Triage Diff Item",
+      "description": "Candidate change held behind the Triage Firewall pending approve, merge, or dismiss.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the household member",
+          "maxLength": 128
+        },
+        "sourceType": {
+          "type": "string",
+          "description": "Intake channel (sms, flyer, ics, paper_snapshot)",
+          "maxLength": 24
+        },
+        "rawInput": {
+          "type": "string",
+          "description": "Original pasted text, ICS snippet, or counter note",
+          "maxLength": 2000
+        },
+        "actionType": {
+          "type": "string",
+          "description": "Proposed change type (create_event, update_event, create_task)",
+          "maxLength": 24
+        },
+        "status": {
+          "type": "string",
+          "description": "Resolution status (pending, approved, merged, dismissed)",
+          "maxLength": 24
+        },
+        "proposedTitle": {
+          "type": "string",
+          "description": "Parsed title",
+          "maxLength": 140
+        },
+        "proposedDate": {
+          "type": "string",
+          "description": "Parsed ISO date YYYY-MM-DD",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "proposedStartTime": {
+          "type": "string",
+          "description": "Parsed start time HH:MM",
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "proposedEndTime": {
+          "type": "string",
+          "description": "Parsed end time HH:MM",
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "proposedLocation": {
+          "type": "string",
+          "description": "Parsed venue or location",
+          "maxLength": 200
+        },
+        "proposedCategory": {
+          "type": "string",
+          "description": "Parsed event category",
+          "maxLength": 32
+        },
+        "proposedChips": {
+          "type": "array",
+          "description": "Suggested logistics chips"
+        },
+        "targetEventId": {
+          "type": "string",
+          "description": "Optional existing event ID to merge into",
+          "maxLength": 128
+        },
+        "confidence": {
+          "type": "number",
+          "description": "Parser confidence score from 0 to 1"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp when ingested",
+          "maxLength": 40
+        },
+        "resolvedAt": {
+          "type": "string",
+          "description": "ISO timestamp when resolved (empty if pending)",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "sourceType",
+        "rawInput",
+        "actionType",
+        "status",
+        "proposedTitle",
+        "proposedDate",
+        "proposedStartTime",
+        "proposedEndTime",
+        "proposedCategory",
+        "proposedChips",
+        "confidence",
+        "createdAt"
+      ]
+    },
+    "ReminderPreferences": {
+      "title": "Reminder Preferences",
+      "description": "Zero-noise reminder preferences and quiet hours per household user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the household member",
+          "maxLength": 128
+        },
+        "timezone": {
+          "type": "string",
+          "description": "IANA timezone (default America/Detroit)",
+          "maxLength": 64
+        },
+        "quietStart": {
+          "type": "string",
+          "description": "Quiet hours start HH:MM (default 21:30)",
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "quietEnd": {
+          "type": "string",
+          "description": "Quiet hours end HH:MM (default 06:30)",
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "morningDigestTime": {
+          "type": "string",
+          "description": "Daily morning summary time HH:MM",
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "leadMinutes": {
+          "type": "number",
+          "description": "Default departure/prep nudge lead time in minutes"
+        },
+        "logisticsNudges": {
+          "type": "boolean",
+          "description": "Alert on unclaimed logistics chips before events"
+        },
+        "triageSummaryEnabled": {
+          "type": "boolean",
+          "description": "Batch pending triage items into quiet-hours-aware digest"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp when updated",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "timezone",
+        "quietStart",
+        "quietEnd",
+        "morningDigestTime",
+        "leadMinutes",
+        "logisticsNudges",
+        "triageSummaryEnabled",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/events/{eventId}": {
+      "schema": "HouseholdEvent",
+      "description": "Household calendar events with logistics chips and visibility settings"
+    },
+    "/tasks/{taskId}": {
+      "schema": "HouseholdTask",
+      "description": "Household tasks optionally pinned to calendar events"
+    },
+    "/triage_diffs/{diffId}": {
+      "schema": "TriageDiff",
+      "description": "Triage Firewall queue holding candidate changes before approval"
+    },
+    "/reminder_prefs/{prefId}": {
+      "schema": "ReminderPreferences",
+      "description": "Per-user quiet hours and zero-noise reminder preferences"
+    }
+  }
+}
