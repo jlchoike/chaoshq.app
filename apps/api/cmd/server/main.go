@@ -13,6 +13,7 @@ import (
 	firebase "firebase.google.com/go/v4"
 
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/api"
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/store"
 	synceng "github.com/jlchoike/chaoshq.app/apps/api/internal/sync"
 )
 
@@ -70,7 +71,7 @@ func main() {
 		}
 
 		if db, err := firestore.NewClientWithDatabase(ctx, cfg.ProjectID, cfg.FirestoreDatabaseID); err == nil {
-			srv.DB = db
+			srv.Store = store.NewFirestoreStore(db)
 			defer db.Close()
 		} else {
 			log.Printf("warn: firestore client init skipped: %v", err)

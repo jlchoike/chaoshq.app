@@ -9,22 +9,34 @@ import (
 	"strings"
 	"time"
 
-	"cloud.google.com/go/firestore"
 	"firebase.google.com/go/v4/auth"
-	"google.golang.org/api/iterator"
 
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/intake"
-	"github.com/jlchoike/chaoshq.app/apps/api/internal/models"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/reminders"
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/store"
 	synceng "github.com/jlchoike/chaoshq.app/apps/api/internal/sync"
 )
 
+// TokenVerifier decouples HTTP handlers from the concrete Firebase Auth SDK
+// client so authenticated routes can be tested with a lightweight fake.
+type TokenVerifier interface {
+	VerifyIDToken(ctx context.Context, idToken string) (*auth.Token, error)
+}
+
 type Server struct {
-	AuthClient *auth.Client
-	DB         *firestore.Client
-	SyncEngine *synceng.DefaultEngine
+	AuthClient TokenVerifier
+	Store      store.HouseholdStore
+	SyncEngine synceng.Engine
 	Timezone   string
 	DistDir    string
+	Now        func() time.Time
+}
+
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
 }
 
 func (s *Server) Routes() http.Handler {
@@ -52,7 +64,7 @@ func (s *Server) verifyBearer(ctx context.Context, r *http.Request) (*auth.Token
 		return nil, nil
 	}
 	raw := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
-	if raw == "" {
+	if raw == "" || s.AuthClient == nil {
 		return nil, nil
 	}
 	return s.AuthClient.VerifyIDToken(ctx, raw)
@@ -64,7 +76,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		"service":   "chaoshq-api",
 		"runtime":   "go",
 		"timezone":  s.Timezone,
-		"timestamp": time.Now().UTC().Format(time.RFC3339),
+		"timestamp": s.now().UTC().Format(time.RFC3339),
 	})
 }
 
@@ -90,13 +102,13 @@ func (s *Server) handleIntakeParse(w http.ResponseWriter, r *http.Request) {
 	if body.SourceType == "" {
 		body.SourceType = "sms"
 	}
-	parsed := intake.ParseRawIntake(body.RawInput, body.SourceType, s.Timezone)
+	parsed := intake.ParseRawIntakeAt(body.RawInput, body.SourceType, s.Timezone, s.now())
 	writeJSON(w, http.StatusOK, map[string]any{"parsed": parsed})
 }
 
 func (s *Server) handleRemindersPending(w http.ResponseWriter, r *http.Request) {
-	if s.AuthClient == nil || s.DB == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "firestore not initialized"})
+	if s.AuthClient == nil || s.Store == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "store not initialized"})
 		return
 	}
 	tok, err := s.verifyBearer(r.Context(), r)
@@ -104,100 +116,63 @@ func (s *Server) handleRemindersPending(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
 		return
 	}
-	uid := tok.UID
+
 	ctx := r.Context()
+	uid := tok.UID
 
-	prefs := models.ReminderPreferences{
-		OwnerID:              uid,
-		Timezone:             s.Timezone,
-		QuietStart:           "21:30",
-		QuietEnd:             "06:30",
-		MorningDigestTime:    "07:15",
-		LeadMinutes:          30,
-		LogisticsNudges:      true,
-		TriageSummaryEnabled: true,
+	prefs, err := s.Store.GetReminderPrefs(ctx, uid, s.Timezone)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load reminder preferences"})
+		return
 	}
-	if snap, err := s.DB.Collection("reminder_prefs").Doc(uid).Get(ctx); err == nil {
-		_ = snap.DataTo(&prefs)
+	events, err := s.Store.ListEvents(ctx, uid)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load events"})
+		return
 	}
-
-	var events []models.HouseholdEvent
-	evIter := s.DB.Collection("events").Where("ownerId", "==", uid).Documents(ctx)
-	for {
-		doc, err := evIter.Next()
-		if err == iterator.Done {
-			break
-		}
-		if err != nil {
-			break
-		}
-		var ev models.HouseholdEvent
-		if doc.DataTo(&ev) == nil {
-			ev.ID = doc.Ref.ID
-			events = append(events, ev)
-		}
+	diffs, err := s.Store.ListTriageDiffs(ctx, uid)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load triage queue"})
+		return
 	}
 
-	var diffs []models.TriageDiff
-	diffIter := s.DB.Collection("triage_diffs").Where("ownerId", "==", uid).Documents(ctx)
-	for {
-		doc, err := diffIter.Next()
-		if err == iterator.Done {
-			break
-		}
-		if err != nil {
-			break
-		}
-		var d models.TriageDiff
-		if doc.DataTo(&d) == nil {
-			d.ID = doc.Ref.ID
-			diffs = append(diffs, d)
-		}
-	}
-
-	nudges := reminders.EvaluatePendingNudges(time.Now(), prefs, events, diffs)
+	nudges := reminders.EvaluatePendingNudges(s.now(), prefs, events, diffs)
 	writeJSON(w, http.StatusOK, map[string]any{"nudges": nudges})
 }
 
 func (s *Server) handleCalendarWebhook(w http.ResponseWriter, r *http.Request) {
-	channelID := r.Header.Get("X-Goog-Channel-ID")
-	resourceState := r.Header.Get("X-Goog-Resource-State")
-	_ = s.SyncEngine.HandleCalendarWebhook(r.Context(), channelID, resourceState)
+	if s.SyncEngine != nil {
+		channelID := r.Header.Get("X-Goog-Channel-ID")
+		resourceState := r.Header.Get("X-Goog-Resource-State")
+		_ = s.SyncEngine.HandleCalendarWebhook(r.Context(), channelID, resourceState)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"received": true})
 }
 
 func (s *Server) handleInternalTick(w http.ResponseWriter, r *http.Request) {
-	if s.DB == nil {
+	if s.Store == nil {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":                  true,
 			"evaluatedHouseholds": 0,
-			"checkedAt":           time.Now().UTC().Format(time.RFC3339),
+			"checkedAt":           s.now().UTC().Format(time.RFC3339),
 		})
 		return
 	}
-	iter := s.DB.Collection("reminder_prefs").Limit(50).Documents(r.Context())
-	count := 0
-	for {
-		_, err := iter.Next()
-		if err == iterator.Done {
-			break
-		}
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		count++
+	count, err := s.Store.CountConfiguredHouseholds(r.Context(), 50)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "tick evaluation failed"})
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":                  true,
 		"evaluatedHouseholds": count,
-		"checkedAt":           time.Now().UTC().Format(time.RFC3339),
+		"checkedAt":           s.now().UTC().Format(time.RFC3339),
 	})
 }
 
 func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 	cleanPath := filepath.Clean(strings.TrimPrefix(r.URL.Path, "/"))
-	if cleanPath != "." && cleanPath != "" {
+	if cleanPath != "." && cleanPath != "" && !strings.HasPrefix(cleanPath, "..") {
 		candidate := filepath.Join(s.DistDir, cleanPath)
 		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
 			http.ServeFile(w, r, candidate)

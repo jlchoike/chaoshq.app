@@ -6,10 +6,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/models"
 )
 
+// ParsedCandidate represents a structured proposal produced by the intake
+// parser. By invariant, candidates NEVER write directly to events/tasks;
+// callers must enqueue them into triage_diffs with status="pending".
 type ParsedCandidate struct {
 	ActionType        string                 `json:"actionType"`
 	ProposedTitle     string                 `json:"proposedTitle"`
@@ -34,49 +38,63 @@ var (
 	rePrefix      = regexp.MustCompile(`(?i)^(re:|fwd:|note:|sms:)\s*`)
 )
 
+// ParseRawIntake parses unstructured SMS, flyer, paper counter notes, or raw
+// .ics VEVENT text using the current wall-clock time in tzName.
 func ParseRawIntake(rawInput, sourceType, tzName string) ParsedCandidate {
+	return ParseRawIntakeAt(rawInput, sourceType, tzName, time.Now())
+}
+
+// ParseRawIntakeAt allows deterministic clock injection for unit tests.
+func ParseRawIntakeAt(rawInput, sourceType, tzName string, now time.Time) ParsedCandidate {
 	loc, err := time.LoadLocation(tzName)
 	if err != nil {
 		loc = time.UTC
 	}
-	today := time.Now().In(loc).Format("2006-01-02")
+	today := now.In(loc).Format("2006-01-02")
 	text := strings.TrimSpace(rawInput)
 
 	if sourceType == "ics" || strings.Contains(text, "BEGIN:VEVENT") {
-		title := "Imported Calendar Event"
-		if m := reICSSummary.FindStringSubmatch(text); len(m) > 1 {
-			title = strings.TrimSpace(m[1])
-		}
-		location := ""
-		if m := reICSLocation.FindStringSubmatch(text); len(m) > 1 {
-			location = strings.TrimSpace(m[1])
-		}
-		date := today
-		startTime := "17:00"
-		endTime := "18:00"
-		if m := reICSDTStart.FindStringSubmatch(text); len(m) >= 4 {
-			date = fmt.Sprintf("%s-%s-%s", m[1], m[2], m[3])
-			if len(m) >= 6 && m[4] != "" {
-				startTime = fmt.Sprintf("%s:%s", m[4], m[5])
-			}
-		}
-		if m := reICSDTEnd.FindStringSubmatch(text); len(m) >= 6 && m[4] != "" {
-			endTime = fmt.Sprintf("%s:%s", m[4], m[5])
-		}
-		return ParsedCandidate{
-			ActionType:        "create_event",
-			ProposedTitle:     truncate(title, 140),
-			ProposedDate:      date,
-			ProposedStartTime: startTime,
-			ProposedEndTime:   endTime,
-			ProposedLocation:  truncate(location, 200),
-			ProposedCategory:  inferCategory(text),
-			ProposedChips:     extractChips(text),
-			Confidence:        0.94,
+		return parseICS(text, today, now)
+	}
+	return parseNaturalText(text, today, now)
+}
+
+func parseICS(text, fallbackDate string, now time.Time) ParsedCandidate {
+	title := "Imported Calendar Event"
+	if m := reICSSummary.FindStringSubmatch(text); len(m) > 1 {
+		title = strings.TrimSpace(m[1])
+	}
+	location := ""
+	if m := reICSLocation.FindStringSubmatch(text); len(m) > 1 {
+		location = strings.TrimSpace(m[1])
+	}
+	date := fallbackDate
+	startTime := "17:00"
+	endTime := "18:00"
+	if m := reICSDTStart.FindStringSubmatch(text); len(m) >= 4 {
+		date = fmt.Sprintf("%s-%s-%s", m[1], m[2], m[3])
+		if len(m) >= 6 && m[4] != "" {
+			startTime = fmt.Sprintf("%s:%s", m[4], m[5])
 		}
 	}
+	if m := reICSDTEnd.FindStringSubmatch(text); len(m) >= 6 && m[4] != "" {
+		endTime = fmt.Sprintf("%s:%s", m[4], m[5])
+	}
+	return ParsedCandidate{
+		ActionType:        "create_event",
+		ProposedTitle:     truncateRunes(title, 140),
+		ProposedDate:      date,
+		ProposedStartTime: startTime,
+		ProposedEndTime:   endTime,
+		ProposedLocation:  truncateRunes(location, 200),
+		ProposedCategory:  inferCategory(text),
+		ProposedChips:     extractChips(text, now),
+		Confidence:        0.94,
+	}
+}
 
-	date := today
+func parseNaturalText(text, fallbackDate string, now time.Time) ParsedCandidate {
+	date := fallbackDate
 	hasTimeOrDate := false
 	if m := reISODate.FindStringSubmatch(text); len(m) > 1 {
 		date = m[1]
@@ -116,13 +134,14 @@ func ParseRawIntake(rawInput, sourceType, tzName string) ParsedCandidate {
 			break
 		}
 	}
-	if len(firstLine) > 80 {
-		firstLine = firstLine[:77] + "..."
+	if utf8.RuneCountInString(firstLine) > 80 {
+		firstLine = truncateRunes(firstLine, 77) + "..."
 	}
 
 	lower := strings.ToLower(text)
 	actionType := "create_event"
-	if strings.Contains(lower, "moved to") || strings.Contains(lower, "rescheduled") || strings.Contains(lower, "changed to") || strings.Contains(lower, "now at") {
+	if strings.Contains(lower, "moved to") || strings.Contains(lower, "rescheduled") ||
+		strings.Contains(lower, "changed to") || strings.Contains(lower, "now at") {
 		actionType = "update_event"
 	}
 
@@ -133,13 +152,13 @@ func ParseRawIntake(rawInput, sourceType, tzName string) ParsedCandidate {
 
 	return ParsedCandidate{
 		ActionType:        actionType,
-		ProposedTitle:     truncate(firstLine, 140),
+		ProposedTitle:     truncateRunes(firstLine, 140),
 		ProposedDate:      date,
 		ProposedStartTime: startTime,
 		ProposedEndTime:   endTime,
-		ProposedLocation:  truncate(location, 200),
+		ProposedLocation:  truncateRunes(location, 200),
 		ProposedCategory:  inferCategory(text),
-		ProposedChips:     extractChips(text),
+		ProposedChips:     extractChips(text, now),
 		Confidence:        confidence,
 	}
 }
@@ -160,19 +179,19 @@ func to24(hStr, mStr, mer string) string {
 			h = 0
 		}
 	}
-	if h < 0 {
-		h = 0
-	}
-	if h > 23 {
-		h = 23
-	}
-	if m < 0 {
-		m = 0
-	}
-	if m > 59 {
-		m = 59
-	}
+	h = clamp(h, 0, 23)
+	m = clamp(m, 0, 59)
 	return fmt.Sprintf("%02d:%02d", h, m)
+}
+
+func clamp(v, minV, maxV int) int {
+	if v < minV {
+		return minV
+	}
+	if v > maxV {
+		return maxV
+	}
+	return v
 }
 
 func inferCategory(text string) string {
@@ -195,31 +214,34 @@ func inferCategory(text string) string {
 	return "family"
 }
 
-func extractChips(text string) []models.LogisticsChip {
+func extractChips(text string, now time.Time) []models.LogisticsChip {
 	l := strings.ToLower(text)
-	now := time.Now().UnixMilli()
+	ts := now.UnixMilli()
 	chips := make([]models.LogisticsChip, 0, 5)
 	if strings.Contains(l, "drive") || strings.Contains(l, "drop-off") || strings.Contains(l, "dropoff") {
-		chips = append(chips, models.LogisticsChip{ID: fmt.Sprintf("chip-%d-1", now), Type: "driver", Label: "Driver needed"})
+		chips = append(chips, models.LogisticsChip{ID: fmt.Sprintf("chip-%d-1", ts), Type: "driver", Label: "Driver needed"})
 	}
 	if strings.Contains(l, "pickup") || strings.Contains(l, "pick up") || strings.Contains(l, "pick-up") {
-		chips = append(chips, models.LogisticsChip{ID: fmt.Sprintf("chip-%d-2", now), Type: "pickup", Label: "Pickup coverage"})
+		chips = append(chips, models.LogisticsChip{ID: fmt.Sprintf("chip-%d-2", ts), Type: "pickup", Label: "Pickup coverage"})
 	}
 	if strings.Contains(l, "snack") || strings.Contains(l, "orange") || strings.Contains(l, "treat") {
-		chips = append(chips, models.LogisticsChip{ID: fmt.Sprintf("chip-%d-3", now), Type: "snack", Label: "Team snack"})
+		chips = append(chips, models.LogisticsChip{ID: fmt.Sprintf("chip-%d-3", ts), Type: "snack", Label: "Team snack"})
 	}
 	if strings.Contains(l, "carpool") {
-		chips = append(chips, models.LogisticsChip{ID: fmt.Sprintf("chip-%d-4", now), Type: "carpool", Label: "Carpool seat"})
+		chips = append(chips, models.LogisticsChip{ID: fmt.Sprintf("chip-%d-4", ts), Type: "carpool", Label: "Carpool seat"})
 	}
 	if strings.Contains(l, "bring") || strings.Contains(l, "jersey") || strings.Contains(l, "cleats") || strings.Contains(l, "form") || strings.Contains(l, "uniform") {
-		chips = append(chips, models.LogisticsChip{ID: fmt.Sprintf("chip-%d-5", now), Type: "bring", Label: "Pack gear / form"})
+		chips = append(chips, models.LogisticsChip{ID: fmt.Sprintf("chip-%d-5", ts), Type: "bring", Label: "Pack gear / form"})
 	}
 	return chips
 }
 
-func truncate(s string, max int) string {
-	if len(s) <= max {
+// truncateRunes safely trims a string by Unicode code points so multi-byte
+// characters (e.g., emoji or en-dashes) are never split mid-sequence.
+func truncateRunes(s string, maxRunes int) string {
+	if utf8.RuneCountInString(s) <= maxRunes {
 		return s
 	}
-	return s[:max]
+	runes := []rune(s)
+	return string(runes[:maxRunes])
 }

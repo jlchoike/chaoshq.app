@@ -1,0 +1,303 @@
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import { buildSampleData } from '../sampleData';
+import type {
+  HouseholdEvent,
+  HouseholdTask,
+  LogisticsChip,
+  ReminderPreferences,
+  TriageDiff,
+  TriageSourceType,
+} from '../types';
+import { mergeDiffIntoEvent, toggleChipInList } from './householdDomain';
+
+export interface HouseholdSubscriptions {
+  onEvents: (events: HouseholdEvent[]) => void;
+  onTasks: (tasks: HouseholdTask[]) => void;
+  onTriageDiffs: (diffs: TriageDiff[]) => void;
+  onReminderPrefs: (prefs: ReminderPreferences) => void;
+}
+
+/**
+ * Deep module encapsulating all Firestore persistence, ownership stamping,
+ * error reporting, and Triage Firewall invariants behind a narrow domain API.
+ */
+export const householdStore = {
+  subscribe(uid: string, handlers: HouseholdSubscriptions): Unsubscribe {
+    const unsubEvents = onSnapshot(
+      query(collection(db, 'events'), where('ownerId', '==', uid)),
+      (snap) =>
+        handlers.onEvents(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<HouseholdEvent, 'id'>) }))
+        ),
+      (err) => handleFirestoreError(err, OperationType.LIST, 'events')
+    );
+
+    const unsubTasks = onSnapshot(
+      query(collection(db, 'tasks'), where('ownerId', '==', uid)),
+      (snap) =>
+        handlers.onTasks(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<HouseholdTask, 'id'>) }))
+        ),
+      (err) => handleFirestoreError(err, OperationType.LIST, 'tasks')
+    );
+
+    const unsubDiffs = onSnapshot(
+      query(collection(db, 'triage_diffs'), where('ownerId', '==', uid)),
+      (snap) =>
+        handlers.onTriageDiffs(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TriageDiff, 'id'>) }))
+        ),
+      (err) => handleFirestoreError(err, OperationType.LIST, 'triage_diffs')
+    );
+
+    const unsubPrefs = onSnapshot(
+      query(collection(db, 'reminder_prefs'), where('ownerId', '==', uid)),
+      (snap) => {
+        if (!snap.empty) {
+          const first = snap.docs[0];
+          handlers.onReminderPrefs({
+            id: first.id,
+            ...(first.data() as Omit<ReminderPreferences, 'id'>),
+          });
+        } else {
+          handlers.onReminderPrefs(buildSampleData(uid).reminderPrefs);
+        }
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'reminder_prefs')
+    );
+
+    return () => {
+      unsubEvents();
+      unsubTasks();
+      unsubDiffs();
+      unsubPrefs();
+    };
+  },
+
+  async createEvent(
+    uid: string,
+    draft: Omit<HouseholdEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    try {
+      await addDoc(collection(db, 'events'), {
+        ...draft,
+        ownerId: uid,
+        createdAt: now,
+        updatedAt: now,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'events');
+    }
+  },
+
+  async deleteEvent(eventId: string): Promise<void> {
+    try {
+      await deleteDoc(doc(db, 'events', eventId));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `events/${eventId}`);
+    }
+  },
+
+  async toggleEventChip(
+    event: HouseholdEvent,
+    chipId: string,
+    fallbackAssignee: string
+  ): Promise<void> {
+    const nextChips = toggleChipInList(event.logisticsChips, chipId, fallbackAssignee);
+    try {
+      await updateDoc(doc(db, 'events', event.id), {
+        logisticsChips: nextChips,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `events/${event.id}`);
+    }
+  },
+
+  async attachEventChip(event: HouseholdEvent, chip: Omit<LogisticsChip, 'id'>): Promise<void> {
+    try {
+      await updateDoc(doc(db, 'events', event.id), {
+        logisticsChips: [...event.logisticsChips, { ...chip, id: `chip-${Date.now()}` }],
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `events/${event.id}`);
+    }
+  },
+
+  async createTask(
+    uid: string,
+    draft: Omit<HouseholdTask, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    try {
+      await addDoc(collection(db, 'tasks'), {
+        ...draft,
+        ownerId: uid,
+        createdAt: now,
+        updatedAt: now,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'tasks');
+    }
+  },
+
+  async toggleTask(task: HouseholdTask): Promise<void> {
+    try {
+      await updateDoc(doc(db, 'tasks', task.id), {
+        completed: !task.completed,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `tasks/${task.id}`);
+    }
+  },
+
+  async deleteTask(taskId: string): Promise<void> {
+    try {
+      await deleteDoc(doc(db, 'tasks', taskId));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `tasks/${taskId}`);
+    }
+  },
+
+  async queueTriageIntake(params: {
+    uid: string;
+    idToken: string;
+    rawInput: string;
+    sourceType: TriageSourceType;
+    fallbackDate: string;
+  }): Promise<boolean> {
+    const res = await fetch('/v1/intake/parse', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${params.idToken}`,
+      },
+      body: JSON.stringify({ rawInput: params.rawInput, sourceType: params.sourceType }),
+    });
+    if (!res.ok) return false;
+
+    const { parsed } = await res.json();
+    const now = new Date().toISOString();
+    try {
+      await addDoc(collection(db, 'triage_diffs'), {
+        ownerId: params.uid,
+        sourceType: params.sourceType,
+        rawInput: params.rawInput.slice(0, 2000),
+        actionType: parsed.actionType || 'create_event',
+        status: 'pending',
+        proposedTitle: parsed.proposedTitle || 'New Candidate Event',
+        proposedDate: parsed.proposedDate || params.fallbackDate,
+        proposedStartTime: parsed.proposedStartTime || '17:00',
+        proposedEndTime: parsed.proposedEndTime || '18:00',
+        proposedLocation: parsed.proposedLocation || '',
+        proposedCategory: parsed.proposedCategory || 'family',
+        proposedChips: Array.isArray(parsed.proposedChips) ? parsed.proposedChips : [],
+        targetEventId: '',
+        confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.8,
+        createdAt: now,
+        resolvedAt: '',
+      });
+      return true;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'triage_diffs');
+    }
+  },
+
+  async resolveTriageDiff(params: {
+    uid: string;
+    diff: TriageDiff;
+    resolution: 'approved' | 'merged' | 'dismissed';
+    targetEvent?: HouseholdEvent;
+  }): Promise<void> {
+    const now = new Date().toISOString();
+    try {
+      if (params.resolution === 'approved') {
+        await addDoc(collection(db, 'events'), {
+          ownerId: params.uid,
+          title: params.diff.proposedTitle,
+          date: params.diff.proposedDate,
+          startTime: params.diff.proposedStartTime,
+          endTime: params.diff.proposedEndTime,
+          location: params.diff.proposedLocation,
+          category: params.diff.proposedCategory,
+          visibility: 'family_shared',
+          source: params.diff.sourceType === 'paper_snapshot' ? 'paper' : params.diff.sourceType,
+          logisticsChips: params.diff.proposedChips || [],
+          notes: `Approved from Triage (${params.diff.sourceType})`,
+          createdAt: now,
+          updatedAt: now,
+        });
+      } else if (params.resolution === 'merged' && params.targetEvent) {
+        const merged = mergeDiffIntoEvent(params.targetEvent, params.diff, now);
+        await updateDoc(doc(db, 'events', params.targetEvent.id), merged);
+      }
+
+      await updateDoc(doc(db, 'triage_diffs', params.diff.id), {
+        status: params.resolution,
+        resolvedAt: now,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `triage_diffs/${params.diff.id}`);
+    }
+  },
+
+  async saveReminderPrefs(
+    uid: string,
+    updated: Omit<ReminderPreferences, 'id' | 'ownerId' | 'updatedAt'>
+  ): Promise<void> {
+    try {
+      await setDoc(doc(db, 'reminder_prefs', uid), {
+        ...updated,
+        ownerId: uid,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `reminder_prefs/${uid}`);
+    }
+  },
+
+  async seedSampleWeek(uid: string): Promise<void> {
+    const seeded = buildSampleData(uid);
+    try {
+      const idMap = new Map<string, string>();
+      for (const ev of seeded.events) {
+        const { id, ...payload } = ev;
+        const created = await addDoc(collection(db, 'events'), payload);
+        idMap.set(id, created.id);
+      }
+      for (const t of seeded.tasks) {
+        const { id: _id, ...payload } = t;
+        await addDoc(collection(db, 'tasks'), {
+          ...payload,
+          eventId: payload.eventId ? idMap.get(payload.eventId) || '' : '',
+        });
+      }
+      for (const diff of seeded.triageDiffs) {
+        const { id: _id, ...payload } = diff;
+        await addDoc(collection(db, 'triage_diffs'), {
+          ...payload,
+          targetEventId: payload.targetEventId ? idMap.get(payload.targetEventId) || '' : '',
+        });
+      }
+      const { id: _prefId, ...prefPayload } = seeded.reminderPrefs;
+      await setDoc(doc(db, 'reminder_prefs', uid), prefPayload);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'events');
+    }
+  },
+};
