@@ -15,7 +15,7 @@ interface GoogleAuthorizeButtonProps {
  */
 export const GoogleAuthorizeButton: React.FC<GoogleAuthorizeButtonProps> = ({
   onPress,
-  label = 'Authorize Google Calendar & Tasks',
+  label = 'Connect Google Calendar & Tasks',
   disabled = false,
 }) => {
   if (Platform.OS === 'web') {

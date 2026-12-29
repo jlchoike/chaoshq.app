@@ -141,13 +141,13 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
       try {
         await navigator.clipboard.writeText(text);
-        onToast('Copied Day summary to clipboard (private work blocks excluded).');
+        onToast("Copied today's plan for texting (private blocks hidden).");
         return;
       } catch {
         // fall through
       }
     }
-    onToast('Copy Day summary generated.');
+    onToast("Today's plan is ready to share.");
   };
 
   const shiftRange = (delta: number) => {
@@ -236,8 +236,8 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
           <Text style={styles.pageTitle}>{headerTitle}</Text>
           <Text style={styles.pageSubtitle}>
             {mode === 'day'
-              ? `${dayEvents.length} events · ${dayTasks.filter((t) => !t.completed).length} open tasks`
-              : 'Household board · America/Detroit'}
+              ? `${dayEvents.length} ${dayEvents.length === 1 ? 'plan' : 'plans'} · ${dayTasks.filter((t) => !t.completed).length} to remember`
+              : 'Family calendar · America/Detroit'}
           </Text>
         </View>
 
@@ -256,12 +256,12 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
 
           <Pressable style={styles.secondaryBtn} onPress={handleCopyDay}>
             <Ionicons name="copy-outline" size={15} color={COLORS.inkPrimary} />
-            <Text style={styles.secondaryBtnText}>Copy Day</Text>
+            <Text style={styles.secondaryBtnText}>Text Today's Plan</Text>
           </Pressable>
 
           <Pressable style={styles.primaryBtn} onPress={openNewEvent}>
             <Ionicons name="add" size={16} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>Event</Text>
+            <Text style={styles.primaryBtnText}>Plan</Text>
           </Pressable>
         </View>
       </View>
@@ -272,13 +272,13 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
             {dayEvents.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Ionicons name="calendar-outline" size={28} color={COLORS.inkMuted} />
-                <Text style={styles.emptyTitle}>Clear schedule for this day</Text>
+                <Text style={styles.emptyTitle}>Nothing planned yet</Text>
                 <Text style={styles.emptyBody}>
-                  Add an event directly or paste an SMS/flyer into the Triage Firewall.
+                  Add a plan directly, or drop a coach text or flyer into your Inbox.
                 </Text>
                 <Pressable style={styles.primaryBtn} onPress={openNewEvent}>
                   <Ionicons name="add" size={16} color="#FFFFFF" />
-                  <Text style={styles.primaryBtnText}>Add Event</Text>
+                  <Text style={styles.primaryBtnText}>Add a Plan</Text>
                 </Pressable>
               </View>
             ) : (
@@ -297,13 +297,13 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                       {ev.visibility === 'private_busy' && (
                         <View style={styles.privateBadge}>
                           <Ionicons name="eye-off-outline" size={12} color={COLORS.inkSecondary} />
-                          <Text style={styles.catBadgeText}>Private</Text>
+                          <Text style={styles.catBadgeText}>Busy (hidden)</Text>
                         </View>
                       )}
                       <Pressable
                         style={styles.iconBtn}
                         onPress={() => onPushEventToCalendar(ev)}
-                        accessibilityLabel={`Push ${ev.title} to Google Calendar`}
+                        accessibilityLabel={`Add ${ev.title} to Google Calendar`}
                       >
                         <Ionicons name="cloud-upload-outline" size={15} color={COLORS.slate} />
                       </Pressable>
@@ -334,13 +334,13 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                           {chip.type.toUpperCase()}
                         </Text>
                         <Text style={[styles.chipLabel, chip.claimed && styles.chipTextClaimed]}>
-                          {chip.label} · {chip.claimed ? chip.assignee || 'Covered' : 'Open'}
+                          {chip.label} · {chip.claimed ? `${chip.assignee || 'Someone'}'s got it` : 'Needs someone'}
                         </Text>
                       </Pressable>
                     ))}
                     <Pressable style={styles.addChipBtn} onPress={() => setChipModalEvent(ev)}>
                       <Ionicons name="add" size={13} color={COLORS.inkMuted} />
-                      <Text style={styles.addChipText}>Chip</Text>
+                      <Text style={styles.addChipText}>Helper</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -351,8 +351,8 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
           <View style={[styles.card, isWide && { flex: 1 }]}>
             <View style={styles.cardHeaderRow}>
               <View>
-                <Text style={styles.cardTitle}>Linked & Daily Tasks</Text>
-                <Text style={styles.cardSubtitle}>Pinned relative to events or due today</Text>
+                <Text style={styles.cardTitle}>Don't Forget</Text>
+                <Text style={styles.cardSubtitle}>Prep & reminders for today</Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
                 {tasks.length > 0 && (
@@ -368,13 +368,13 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 )}
                 <Pressable style={styles.secondaryBtn} onPress={openNewTask}>
                   <Ionicons name="add" size={15} color={COLORS.inkPrimary} />
-                  <Text style={styles.secondaryBtnText}>Task</Text>
+                  <Text style={styles.secondaryBtnText}>Add</Text>
                 </Pressable>
               </View>
             </View>
 
             {dayTasks.length === 0 ? (
-              <Text style={styles.mutedText}>No tasks pinned to this day yet.</Text>
+              <Text style={styles.mutedText}>Nothing on today's Don't Forget list.</Text>
             ) : (
               dayTasks.map((task) => {
                 const linkedEv = events.find((e) => e.id === task.eventId);
@@ -394,7 +394,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                         {linkedEv && task.relativeOffsetMinutes !== null ? (
                           <View style={styles.offsetPill}>
                             <Text style={styles.offsetPillText}>
-                              -{task.relativeOffsetMinutes}m before {linkedEv.title}
+                              {task.relativeOffsetMinutes} min before {linkedEv.title}
                             </Text>
                           </View>
                         ) : task.dueTime ? (
@@ -408,7 +408,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                     <Pressable
                       style={styles.iconBtn}
                       onPress={() => onPushTaskToGoogleTasks(task)}
-                      accessibilityLabel={`Push ${task.title} to Google Tasks`}
+                      accessibilityLabel={`Add ${task.title} to Google Tasks`}
                     >
                       <Ionicons name="cloud-upload-outline" size={14} color={COLORS.slate} />
                     </Pressable>
@@ -462,7 +462,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                         <Text style={styles.weekMiniTitle}>{ev.title}</Text>
                         {openChips > 0 && (
                           <Text style={styles.openChipHint}>
-                            {openChips} open {openChips === 1 ? 'chip' : 'chips'}
+                            {openChips} still open
                           </Text>
                         )}
                       </Pressable>
@@ -532,18 +532,18 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
         </View>
       )}
 
-      {/* Add Event Modal */}
+      {/* Add Plan Modal */}
       <Modal visible={showEventModal} transparent animationType="fade" onRequestClose={() => setShowEventModal(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <ScrollView>
               <View style={styles.modalHeader}>
-                <Text style={styles.cardTitle}>Add Household Event</Text>
+                <Text style={styles.cardTitle}>Add a Plan</Text>
                 <Pressable onPress={() => setShowEventModal(false)}>
                   <Ionicons name="close" size={20} color={COLORS.inkSecondary} />
                 </Pressable>
               </View>
-              <Text style={styles.fieldLabel}>Title</Text>
+              <Text style={styles.fieldLabel}>What is it?</Text>
               <TextInput
                 style={styles.input}
                 value={evTitle}
@@ -551,19 +551,19 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 placeholder="e.g., Piano Lesson, Soccer Practice"
                 maxLength={140}
               />
-              <Text style={styles.fieldLabel}>Date (YYYY-MM-DD)</Text>
+              <Text style={styles.fieldLabel}>Date</Text>
               <TextInput style={styles.input} value={evDate} onChangeText={setEvDate} />
               <View style={styles.twoCol}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>Start (HH:MM)</Text>
+                  <Text style={styles.fieldLabel}>Starts</Text>
                   <TextInput style={styles.input} value={evStart} onChangeText={setEvStart} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>End (HH:MM)</Text>
+                  <Text style={styles.fieldLabel}>Ends</Text>
                   <TextInput style={styles.input} value={evEnd} onChangeText={setEvEnd} />
                 </View>
               </View>
-              <Text style={styles.fieldLabel}>Location</Text>
+              <Text style={styles.fieldLabel}>Where</Text>
               <TextInput
                 style={styles.input}
                 value={evLocation}
@@ -585,7 +585,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                   </Pressable>
                 ))}
               </View>
-              <Text style={styles.fieldLabel}>Visibility</Text>
+              <Text style={styles.fieldLabel}>Who can see details?</Text>
               <View style={styles.pillPicker}>
                 {(['family_shared', 'private_busy'] as Visibility[]).map((v) => (
                   <Pressable
@@ -594,7 +594,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                     onPress={() => setEvVisibility(v)}
                   >
                     <Text style={[styles.pickerPillText, evVisibility === v && styles.pickerPillTextActive]}>
-                      {v === 'family_shared' ? 'Family Shared' : 'Private Busy'}
+                      {v === 'family_shared' ? 'Everyone in Family' : 'Busy (details hidden)'}
                     </Text>
                   </Pressable>
                 ))}
@@ -612,7 +612,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                   <Text style={styles.secondaryBtnText}>Cancel</Text>
                 </Pressable>
                 <Pressable style={styles.primaryBtn} onPress={submitEvent}>
-                  <Text style={styles.primaryBtnText}>Save Event</Text>
+                  <Text style={styles.primaryBtnText}>Save Plan</Text>
                 </Pressable>
               </View>
             </ScrollView>
@@ -620,17 +620,17 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
         </View>
       </Modal>
 
-      {/* Add Task Modal */}
+      {/* Add Reminder Modal */}
       <Modal visible={showTaskModal} transparent animationType="fade" onRequestClose={() => setShowTaskModal(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.cardTitle}>Add Linked Task</Text>
+              <Text style={styles.cardTitle}>Add to Don't Forget</Text>
               <Pressable onPress={() => setShowTaskModal(false)}>
                 <Ionicons name="close" size={20} color={COLORS.inkSecondary} />
               </Pressable>
             </View>
-            <Text style={styles.fieldLabel}>Task</Text>
+            <Text style={styles.fieldLabel}>What do we need to remember?</Text>
             <TextInput
               style={styles.input}
               value={tTitle}
@@ -640,24 +640,24 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
             />
             <View style={styles.twoCol}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.fieldLabel}>Due Date</Text>
+                <Text style={styles.fieldLabel}>Date</Text>
                 <TextInput style={styles.input} value={tDueDate} onChangeText={setTDueDate} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.fieldLabel}>Time (HH:MM)</Text>
+                <Text style={styles.fieldLabel}>Time</Text>
                 <TextInput style={styles.input} value={tDueTime} onChangeText={setTDueTime} />
               </View>
             </View>
             {dayEvents.length > 0 && (
               <>
-                <Text style={styles.fieldLabel}>Pin to Event</Text>
+                <Text style={styles.fieldLabel}>Tie to a plan (optional)</Text>
                 <View style={styles.pillPicker}>
                   <Pressable
                     style={[styles.pickerPill, !tEventId && styles.pickerPillActive]}
                     onPress={() => setTEventId('')}
                   >
                     <Text style={[styles.pickerPillText, !tEventId && styles.pickerPillTextActive]}>
-                      Standalone
+                      General
                     </Text>
                   </Pressable>
                   {dayEvents.map((ev) => (
@@ -674,7 +674,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 </View>
                 {tEventId ? (
                   <>
-                    <Text style={styles.fieldLabel}>Minutes Before Event</Text>
+                    <Text style={styles.fieldLabel}>Minutes Before</Text>
                     <TextInput
                       style={styles.input}
                       value={tOffset}

@@ -138,7 +138,7 @@ export function useHousehold(
       try {
         await getAccessToken({ interactive: true });
         setWorkspaceAuthorized(true);
-        onToast('Google Calendar & Tasks authorized.');
+        onToast('Connected to Google Calendar & Tasks.');
       } catch (err) {
         handleWorkspaceFailure(err);
       } finally {
@@ -163,12 +163,12 @@ export function useHousehold(
           .filter((d) => !existingTitles.has(`${d.proposedDate}|${d.proposedTitle}`));
 
         if (drafts.length === 0) {
-          onToast('Google Calendar is up to date — no new events to triage.');
+          onToast('Google Calendar is up to date — nothing new for your Inbox.');
           return;
         }
         const added = await householdStore.enqueueTriageDrafts(drafts);
         onQueuedTriage();
-        onToast(`Queued ${added} Google Calendar ${added === 1 ? 'event' : 'events'} in Triage Firewall.`);
+        onToast(`Dropped ${added} Google Calendar ${added === 1 ? 'plan' : 'plans'} into your Inbox.`);
       } catch (err) {
         handleWorkspaceFailure(err);
       } finally {
@@ -197,8 +197,8 @@ export function useHousehold(
         }
         onToast(
           added > 0
-            ? `Imported ${added} open ${added === 1 ? 'task' : 'tasks'} from Google Tasks.`
-            : 'Google Tasks is up to date.'
+            ? `Brought in ${added} ${added === 1 ? 'reminder' : 'reminders'} from Google Tasks.`
+            : 'Google Tasks is already up to date.'
         );
       } catch (err) {
         handleWorkspaceFailure(err);
@@ -210,15 +210,15 @@ export function useHousehold(
     requestPushEventToCalendar: (event: HouseholdEvent) => {
       setWorkspaceError(null);
       setPendingMutation({
-        actionLabel: 'Create event in Google Calendar (primary)',
+        actionLabel: 'Add to Google Calendar',
         targetTitle: `${event.title} (${event.date} ${event.startTime}–${event.endTime})`,
         affectedCount: 1,
         detail:
-          'This will insert this ChaosHQ event (including any attached logistics chips in the description) into your primary Google Calendar.',
+          'This adds the plan (along with who’s got pickup, driving, or snacks) to your primary Google Calendar.',
         onConfirm: async () => {
           await pushEventToGoogleCalendar(event, reminderPrefs.timezone || 'America/Detroit');
           setWorkspaceAuthorized(hasValidAccessToken());
-          onToast(`Synced "${event.title}" to Google Calendar.`);
+          onToast(`Added "${event.title}" to Google Calendar.`);
         },
       });
     },
@@ -226,15 +226,15 @@ export function useHousehold(
     requestPushTaskToGoogleTasks: (task: HouseholdTask) => {
       setWorkspaceError(null);
       setPendingMutation({
-        actionLabel: 'Create task in Google Tasks (@default)',
+        actionLabel: 'Add to Google Tasks',
         targetTitle: task.title,
         affectedCount: 1,
         detail:
-          'This will create a task in your default Google Tasks list, including the ⏰ reminder time note if pinned.',
+          'This adds the reminder to your default Google Tasks list, keeping any reminder time note attached.',
         onConfirm: async () => {
           await pushTaskToGoogleTasks(task);
           setWorkspaceAuthorized(hasValidAccessToken());
-          onToast(`Synced "${task.title}" to Google Tasks.`);
+          onToast(`Added "${task.title}" to Google Tasks.`);
         },
       });
     },
@@ -259,21 +259,21 @@ export function useHousehold(
       const u = await ensureSignedIn();
       if (!u) return;
       await householdStore.seedSampleWeek(u.uid);
-      onToast('Loaded starter household week into your account.');
+      onToast('Loaded a sample week for your family.');
     },
 
     createEvent: async (draft: Omit<HouseholdEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => {
       const u = await ensureSignedIn();
       if (!u) return;
       await householdStore.createEvent(u.uid, draft);
-      onToast('Event added to household board.');
+      onToast('Added to your family calendar.');
     },
 
     deleteEvent: async (eventId: string) => {
       const u = await ensureSignedIn();
       if (!u) return;
       await householdStore.deleteEvent(eventId);
-      onToast('Event removed.');
+      onToast('Removed from calendar.');
     },
 
     toggleChip: async (event: HouseholdEvent, chipId: string) => {
@@ -286,14 +286,14 @@ export function useHousehold(
       const u = await ensureSignedIn();
       if (!u) return;
       await householdStore.attachEventChip(event, chip);
-      onToast('Logistics chip attached.');
+      onToast('Added to Who’s Got What.');
     },
 
     createTask: async (draft: Omit<HouseholdTask, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => {
       const u = await ensureSignedIn();
       if (!u) return;
       await householdStore.createTask(u.uid, draft);
-      onToast('Task added.');
+      onToast('Added to Don’t Forget.');
     },
 
     toggleTask: async (task: HouseholdTask) => {
@@ -306,14 +306,14 @@ export function useHousehold(
       const u = await ensureSignedIn();
       if (!u) return;
       await householdStore.deleteTask(taskId);
-      onToast('Task deleted.');
+      onToast('Removed reminder.');
     },
 
     clearAllTasks: async () => {
       const u = await ensureSignedIn();
       if (!u) return;
       const count = await householdStore.clearAllTasks(tasks);
-      onToast(`Cleared ${count} ${count === 1 ? 'task' : 'tasks'} from ChaosHQ.`);
+      onToast(`Cleared ${count} ${count === 1 ? 'reminder' : 'reminders'}.`);
     },
 
     ingestRaw: async (rawInput: string, sourceType: TriageSourceType) => {
@@ -328,11 +328,11 @@ export function useHousehold(
         fallbackDate: selectedDate,
       });
       if (!ok) {
-        onToast('Could not parse intake text. Please try again.');
+        onToast('Could not read that note — please try again.');
         return;
       }
       onQueuedTriage();
-      onToast('Queued in Triage Firewall for your review.');
+      onToast('Sent to your Inbox for review.');
     },
 
     resolveDiff: async (
@@ -346,10 +346,10 @@ export function useHousehold(
       await householdStore.resolveTriageDiff({ uid: u.uid, diff, resolution, targetEvent });
       onToast(
         resolution === 'approved'
-          ? 'Approved and added to your board.'
+          ? 'Added to your family calendar.'
           : resolution === 'merged'
-          ? 'Merged into existing event.'
-          : 'Dismissed from Triage.'
+          ? 'Updated existing plan.'
+          : 'Skipped.'
       );
     },
 
@@ -357,7 +357,7 @@ export function useHousehold(
       const u = await ensureSignedIn();
       if (!u) return;
       await householdStore.saveReminderPrefs(u.uid, updated);
-      onToast('Reminder preferences saved.');
+      onToast('Heads-Up settings saved.');
     },
   };
 }

@@ -37,7 +37,7 @@ export const WorkspaceConfirmModal: React.FC<WorkspaceConfirmModalProps> = ({
           <View style={styles.header}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Ionicons name="calendar-outline" size={18} color={COLORS.triage} />
-              <Text style={styles.title}>Confirm Google Workspace Write</Text>
+              <Text style={styles.title}>Confirm Google Sync</Text>
             </View>
             <Pressable onPress={onCancel} disabled={busy}>
               <Ionicons name="close" size={20} color={COLORS.inkSecondary} />
@@ -50,11 +50,11 @@ export const WorkspaceConfirmModal: React.FC<WorkspaceConfirmModalProps> = ({
               {request.actionLabel}
             </Text>
             <Text style={styles.row}>
-              <Text style={styles.label}>Target: </Text>
+              <Text style={styles.label}>Item: </Text>
               {request.targetTitle}
             </Text>
             <Text style={styles.row}>
-              <Text style={styles.label}>Affected items: </Text>
+              <Text style={styles.label}>Count: </Text>
               {request.affectedCount}
             </Text>
           </View>
@@ -67,7 +67,7 @@ export const WorkspaceConfirmModal: React.FC<WorkspaceConfirmModalProps> = ({
             </Pressable>
             <Pressable style={[styles.primaryBtn, busy && { opacity: 0.7 }]} onPress={onConfirm} disabled={busy}>
               <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
-              <Text style={styles.primaryText}>{busy ? 'Syncing...' : 'Confirm'}</Text>
+              <Text style={styles.primaryText}>{busy ? 'Adding...' : 'Confirm'}</Text>
             </Pressable>
           </View>
         </View>

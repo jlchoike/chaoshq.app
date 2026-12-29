@@ -39,10 +39,10 @@ export default function App() {
 
   const household = useHousehold(selectedDate, showToast, () => setActiveTab('triage'));
 
-  // Inject Paper Bridge @media print CSS and Google Identity Services (GSI) script on Web
+  // Inject Fridge Sheet @media print CSS and Google Identity Services (GSI) script on Web
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    document.title = 'ChaosHQ — Household Triage, Schedule & Paper Bridge';
+    document.title = 'ChaosHQ — Family Schedule, Inbox & Fridge Sheet';
     const styleEl = document.createElement('style');
     styleEl.id = 'chaoshq-print-css';
     styleEl.textContent = `
@@ -75,12 +75,12 @@ export default function App() {
   const embedded = isEmbeddedPreview();
 
   const navItems: { id: NavTab; label: string; icon: keyof typeof Ionicons.glyphMap; badge?: number }[] = [
-    { id: 'day', label: 'Day', icon: 'today-outline' },
+    { id: 'day', label: 'Today', icon: 'today-outline' },
     { id: 'week', label: 'Week', icon: 'calendar-outline' },
     { id: 'month', label: 'Month', icon: 'grid-outline' },
-    { id: 'triage', label: 'Triage', icon: 'shield-outline', badge: pendingTriageCount },
-    { id: 'paper', label: 'Paper', icon: 'document-text-outline' },
-    { id: 'reminders', label: 'Alerts', icon: 'notifications-outline' },
+    { id: 'triage', label: 'Inbox', icon: 'mail-unread-outline', badge: pendingTriageCount },
+    { id: 'paper', label: 'Fridge Sheet', icon: 'document-text-outline' },
+    { id: 'reminders', label: 'Heads-Up', icon: 'notifications-outline' },
   ];
 
   const openStandalone = () => {
@@ -100,7 +100,7 @@ export default function App() {
             </View>
             <View>
               <Text style={styles.brandTitle}>ChaosHQ</Text>
-              {isDesktop && <Text style={styles.brandTag}>Household Triage & Paper Bridge</Text>}
+              {isDesktop && <Text style={styles.brandTag}>Family schedule, minus the chaos</Text>}
             </View>
           </View>
 
@@ -154,7 +154,7 @@ export default function App() {
         {(household.authError || household.needsExternalBrowser) && (
           <View style={styles.alertBanner} nativeID="auth-alert" role="alert">
             <Text style={styles.alertText}>
-              {household.authError || 'Open ChaosHQ in a standalone browser window to complete Google Sign-In.'}
+              {household.authError || 'Open ChaosHQ in a standalone browser window to sign in with Google.'}
             </Text>
             <Pressable style={styles.triageBtn} onPress={openStandalone}>
               <Ionicons name="open-outline" size={14} color="#FFFFFF" />
@@ -175,7 +175,7 @@ export default function App() {
         {household.authReady && !household.user && (
           <View style={styles.previewBanner} nativeID="preview-banner">
             <Text style={styles.previewText}>
-              <Text style={{ fontWeight: '700' }}>Interactive Preview Mode</Text> — Explore the Day board, Triage Firewall, and Paper Bridge. Sign in with Google when you save or approve your first item.
+              <Text style={{ fontWeight: '700' }}>Preview Mode</Text> — Look around Today, Inbox, and the Fridge Sheet. Sign in with Google whenever you're ready to save your family's plans.
             </Text>
             {embedded ? (
               <Pressable style={styles.primaryBtn} onPress={openStandalone}>
@@ -194,7 +194,7 @@ export default function App() {
         {household.authReady && household.user && household.events.length === 0 && household.triageDiffs.length === 0 && (
           <View style={styles.previewBanner} nativeID="preview-banner">
             <Text style={styles.previewText}>
-              <Text style={{ fontWeight: '700' }}>Welcome, {household.user.displayName?.split(' ')[0] || 'there'}!</Text> Your household board is empty. Start fresh or load a sample week to test Triage & Paper Bridge.
+              <Text style={{ fontWeight: '700' }}>Welcome, {household.user.displayName?.split(' ')[0] || 'there'}!</Text> Your family calendar is clear. Start fresh or load a sample week to see how it feels.
             </Text>
             <Pressable style={styles.secondaryBtn} onPress={household.seedSampleWeek}>
               <Ionicons name="sparkles-outline" size={14} color={COLORS.inkPrimary} />

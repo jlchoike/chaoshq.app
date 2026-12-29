@@ -43,25 +43,27 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
 
   const printedAt = useMemo(() => {
     const now = new Date();
-    const date = now.toISOString().slice(0, 10);
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-    return `${date} ${hh}:${mm} America/Detroit`;
+    return now.toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
   }, []);
 
   return (
     <View style={styles.container}>
       <View style={styles.headerRow} nativeID="paper-no-print-header">
         <View style={{ flex: 1, minWidth: 220 }}>
-          <Text style={styles.pageTitle}>Paper Bridge</Text>
+          <Text style={styles.pageTitle}>Fridge Sheet</Text>
           <Text style={styles.pageSubtitle}>
-            Print a crisp weekly kitchen-counter sheet, then capture handwritten additions back through the Triage Firewall.
+            Print a clean weekly sheet for the fridge or kitchen counter, then jot down handwritten changes to send to your Inbox.
           </Text>
         </View>
         {Platform.OS === 'web' && (
           <Pressable style={styles.primaryBtn} onPress={handlePrint}>
             <Ionicons name="print-outline" size={16} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>Print Weekly Sheet</Text>
+            <Text style={styles.primaryBtnText}>Print Fridge Sheet</Text>
           </Pressable>
         )}
       </View>
@@ -69,12 +71,12 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
       <View style={styles.paperSheet} nativeID="paper-print-sheet">
         <View style={styles.sheetHeader}>
           <View>
-            <Text style={styles.sheetTitle}>ChaosHQ — Kitchen Counter Week</Text>
-            <Text style={styles.sheetSub}>Week of {formatReadableDate(weekDates[0])} · America/Detroit</Text>
+            <Text style={styles.sheetTitle}>ChaosHQ — This Week on the Fridge</Text>
+            <Text style={styles.sheetSub}>Week of {formatReadableDate(weekDates[0])}</Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={styles.sheetHint}>printed_at: {printedAt}</Text>
-            <Text style={styles.sheetHint}>Write additions on ruled lines → capture to Triage</Text>
+            <Text style={styles.sheetHint}>Printed {printedAt}</Text>
+            <Text style={styles.sheetHint}>Jot new plans below → drop them in your Inbox</Text>
           </View>
         </View>
 
@@ -114,7 +116,7 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
                 </View>
 
                 <View style={styles.ruledBlock}>
-                  <Text style={styles.ruledLabel}>HANDWRITTEN</Text>
+                  <Text style={styles.ruledLabel}>JOT DOWN</Text>
                   <View style={styles.ruledLine} />
                   <View style={styles.ruledLine} />
                   <View style={styles.ruledLine} />
@@ -128,10 +130,10 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
       <View style={styles.card} nativeID="paper-no-print-intake">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
           <Ionicons name="camera-outline" size={17} color={COLORS.triage} />
-          <Text style={styles.cardTitle}>Capture Handwritten Counter Changes</Text>
+          <Text style={styles.cardTitle}>Add Handwritten Notes</Text>
         </View>
         <Text style={styles.pageSubtitle}>
-          Transcribe scribbles or updates from your printed sheet. They will be parsed into the Triage Firewall for one-tap review.
+          Type any scribbles or changes from your printed sheet — they'll land in your Inbox to confirm.
         </Text>
         <TextInput
           style={[styles.input, { minHeight: 84, textAlignVertical: 'top', marginTop: 10 }]}
@@ -148,7 +150,7 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
         >
           <Ionicons name="send-outline" size={15} color="#FFFFFF" />
           <Text style={styles.triageBtnText}>
-            {submitting ? 'Sending to Triage...' : 'Send Counter Diff to Triage'}
+            {submitting ? 'Sending to Inbox...' : 'Send Note to Inbox'}
           </Text>
         </Pressable>
       </View>

@@ -59,9 +59,9 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
     if (triageSummaryEnabled && pendingCount > 0) {
       nudges.push({
         id: 'nudge-triage',
-        title: `${pendingCount} pending ${pendingCount === 1 ? 'item' : 'items'} in Triage Firewall`,
-        detail: `Batched for ${formatTime12h(morningDigestTime)} digest · Tap to open Triage`,
-        kind: 'Triage Digest',
+        title: `${pendingCount} ${pendingCount === 1 ? 'thing' : 'things'} waiting in your Inbox`,
+        detail: `Bundled for ${formatTime12h(morningDigestTime)} summary · Tap to review`,
+        kind: 'Inbox',
         targetMode: 'triage',
         targetDate: today,
       });
@@ -73,9 +73,9 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
         if (unclaimed.length > 0) {
           nudges.push({
             id: `nudge-chip-${ev.id}`,
-            title: `Unclaimed logistics for ${ev.title}`,
+            title: `${ev.title} still needs a helper`,
             detail: `${unclaimed.map((c) => `${c.type}: ${c.label}`).join(', ')} · Tap to open ${ev.date}`,
-            kind: 'Logistics Gap',
+            kind: 'Needs Helper',
             targetMode: 'day',
             targetDate: ev.date,
           });
@@ -106,24 +106,24 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <View style={{ flex: 1, minWidth: 220 }}>
-          <Text style={styles.pageTitle}>Zero-Noise Reminders</Text>
+          <Text style={styles.pageTitle}>Heads-Up</Text>
           <Text style={styles.pageSubtitle}>
-            Actionable nudges for unclaimed logistics and pending triage — never buzzing during quiet hours.
+            Helpful nudges for open pickup or snack spots and waiting Inbox items — never during Do Not Disturb.
           </Text>
         </View>
         <View style={[styles.quietBadge, quietActive && styles.quietBadgeActive]}>
           <Ionicons name="moon-outline" size={14} color={quietActive ? COLORS.slate : COLORS.sage} />
           <Text style={[styles.quietBadgeText, quietActive && { color: COLORS.slate }]}>
-            {quietActive ? 'Quiet hours active now' : `Quiet window ${quietStart}–${quietEnd}`}
+            {quietActive ? 'Do Not Disturb is on' : `Do Not Disturb ${quietStart}–${quietEnd}`}
           </Text>
         </View>
       </View>
 
       <View style={[styles.layout, isWide && styles.layoutWide]}>
         <View style={[styles.card, isWide && { flex: 1.3 }]}>
-          <Text style={styles.cardTitle}>Quiet Hours & Cadence</Text>
+          <Text style={styles.cardTitle}>Do Not Disturb & Timing</Text>
 
-          <Text style={styles.fieldLabel}>Household Timezone</Text>
+          <Text style={styles.fieldLabel}>Time Zone</Text>
           <View style={styles.pillRow}>
             {TIMEZONES.map((tz) => (
               <Pressable
@@ -138,22 +138,22 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
 
           <View style={styles.twoCol}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>Quiet Start (HH:MM)</Text>
+              <Text style={styles.fieldLabel}>Do Not Disturb Starts</Text>
               <TextInput style={styles.input} value={quietStart} onChangeText={setQuietStart} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>Quiet End (HH:MM)</Text>
+              <Text style={styles.fieldLabel}>Do Not Disturb Ends</Text>
               <TextInput style={styles.input} value={quietEnd} onChangeText={setQuietEnd} />
             </View>
           </View>
 
           <View style={styles.twoCol}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>Morning Digest</Text>
+              <Text style={styles.fieldLabel}>Morning Summary</Text>
               <TextInput style={styles.input} value={morningDigestTime} onChangeText={setMorningDigestTime} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>Departure Lead (mins)</Text>
+              <Text style={styles.fieldLabel}>Heads-Up Before Leaving (mins)</Text>
               <TextInput
                 style={styles.input}
                 value={leadMinutes}
@@ -164,32 +164,32 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
           </View>
 
           <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Alert when driver, pickup, or snack chips remain unclaimed</Text>
+            <Text style={styles.switchLabel}>Remind me when pickup, driving, or snacks still need someone</Text>
             <Switch value={logisticsNudges} onValueChange={setLogisticsNudges} />
           </View>
 
           <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Batch pending Triage Firewall items into morning digest</Text>
+            <Text style={styles.switchLabel}>Bundle waiting Inbox items into my morning summary</Text>
             <Switch value={triageSummaryEnabled} onValueChange={setTriageSummaryEnabled} />
           </View>
 
           <Pressable style={styles.primaryBtn} onPress={handleSave} disabled={saving}>
             <Ionicons name="save-outline" size={15} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>{saving ? 'Saving...' : 'Save Preferences'}</Text>
+            <Text style={styles.primaryBtnText}>{saving ? 'Saving...' : 'Save Settings'}</Text>
           </Pressable>
         </View>
 
         <View style={[styles.card, isWide && { flex: 1 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 }}>
             <Ionicons name="notifications-outline" size={17} color={COLORS.inkPrimary} />
-            <Text style={styles.cardTitle}>Pending Nudges ({pendingNudges.length})</Text>
+            <Text style={styles.cardTitle}>Coming Up ({pendingNudges.length})</Text>
           </View>
 
           {pendingNudges.length === 0 ? (
             <View style={{ alignItems: 'center', paddingVertical: 20, gap: 4 }}>
               <Ionicons name="shield-checkmark-outline" size={24} color={COLORS.sage} />
-              <Text style={{ fontSize: 14, fontWeight: '700', color: COLORS.inkPrimary }}>All logistics covered</Text>
-              <Text style={styles.pageSubtitle}>No nudges queued right now.</Text>
+              <Text style={{ fontSize: 14, fontWeight: '700', color: COLORS.inkPrimary }}>All covered</Text>
+              <Text style={styles.pageSubtitle}>Nothing needs your attention right now.</Text>
             </View>
           ) : (
             pendingNudges.map((n) => (

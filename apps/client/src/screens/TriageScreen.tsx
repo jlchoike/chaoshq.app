@@ -31,13 +31,25 @@ interface TriageScreenProps {
 }
 
 const SOURCES: { id: TriageSourceType; label: string }[] = [
-  { id: 'sms', label: 'SMS / Text' },
+  { id: 'sms', label: 'Text Message' },
   { id: 'flyer', label: 'Photo / Flyer' },
-  { id: 'ics', label: '.ics Feed' },
-  { id: 'paper_snapshot', label: 'Paper Snapshot' },
+  { id: 'ics', label: 'Calendar Feed' },
+  { id: 'paper_snapshot', label: 'Fridge Sheet' },
 ];
 
-const STATUS_TABS: TriageStatus[] = ['pending', 'approved', 'merged', 'dismissed'];
+const SOURCE_DISPLAY: Record<TriageSourceType, string> = {
+  sms: 'From text',
+  flyer: 'From flyer',
+  ics: 'From calendar',
+  paper_snapshot: 'From fridge sheet',
+};
+
+const STATUS_TABS: { id: TriageStatus; label: string }[] = [
+  { id: 'pending', label: 'Waiting' },
+  { id: 'approved', label: 'Added' },
+  { id: 'merged', label: 'Updated' },
+  { id: 'dismissed', label: 'Skipped' },
+];
 
 export const TriageScreen: React.FC<TriageScreenProps> = ({
   diffs,
@@ -71,7 +83,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
   };
 
   const handleIngest = async () => {
-    const combined = rawInput.trim() || (attachedFileName ? `Photo upload (${attachedFileName}) — manual review` : '');
+    const combined = rawInput.trim() || (attachedFileName ? `Photo (${attachedFileName}) — review details` : '');
     if (!combined || submitting) return;
     setSubmitting(true);
     try {
@@ -99,18 +111,18 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
   return (
     <View style={styles.container}>
       <View>
-        <Text style={styles.pageTitle}>Triage Firewall</Text>
+        <Text style={styles.pageTitle}>Inbox</Text>
         <Text style={styles.pageSubtitle}>
-          Every SMS paste, flyer photo, .ics update, or Google Calendar pull lands here first — nothing touches your schedule without approval.
+          Coach texts, school flyers, and calendar updates land here first — nothing hits the family calendar until you say yes.
         </Text>
       </View>
 
       <View style={styles.card}>
         <View style={[styles.cardHeaderRow, { flexWrap: 'wrap', gap: 10, marginBottom: 0 }]}>
           <View style={{ flex: 1, minWidth: 220 }}>
-            <Text style={styles.cardTitle}>Google Calendar & Tasks Sync</Text>
+            <Text style={styles.cardTitle}>Google Calendar & Tasks</Text>
             <Text style={styles.pageSubtitle}>
-              Pull upcoming Google Calendar events into Triage or import open Google Tasks.
+              Pull upcoming Google Calendar plans into your Inbox or bring in open Google Tasks.
             </Text>
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -121,12 +133,12 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                 <Pressable style={styles.darkBtn} onPress={onPullGoogleCalendar} disabled={workspaceBusy}>
                   <Ionicons name="sync-outline" size={15} color="#FFFFFF" />
                   <Text style={styles.btnWhiteText}>
-                    {workspaceBusy ? 'Syncing...' : 'Pull Calendar → Triage'}
+                    {workspaceBusy ? 'Checking...' : 'Pull Calendar to Inbox'}
                   </Text>
                 </Pressable>
                 <Pressable style={styles.secondaryBtn} onPress={onPullGoogleTasks} disabled={workspaceBusy}>
                   <Ionicons name="checkbox-outline" size={15} color={COLORS.inkPrimary} />
-                  <Text style={styles.secondaryBtnText}>Pull Google Tasks</Text>
+                  <Text style={styles.secondaryBtnText}>Bring in Google Tasks</Text>
                 </Pressable>
               </>
             )}
@@ -135,12 +147,12 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
       </View>
 
       <View style={[styles.grid, isWide && styles.gridWide]}>
-        {/* Intake Composer */}
+        {/* Drop Something In */}
         <View style={[styles.card, isWide && { flex: 1 }]}>
           <View style={styles.cardHeaderRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Ionicons name="sparkles-outline" size={17} color={COLORS.triage} />
-              <Text style={styles.cardTitle}>Multi-Channel Intake</Text>
+              <Text style={styles.cardTitle}>Drop Something In</Text>
             </View>
             <Pressable
               onPress={() => {
@@ -150,11 +162,11 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                 );
               }}
             >
-              <Text style={styles.linkText}>Try sample SMS</Text>
+              <Text style={styles.linkText}>Try a sample text</Text>
             </Pressable>
           </View>
 
-          <Text style={styles.fieldLabel}>Channel</Text>
+          <Text style={styles.fieldLabel}>Where is this from?</Text>
           <View style={styles.pillRow}>
             {SOURCES.map((s) => (
               <Pressable
@@ -171,7 +183,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
 
           {Platform.OS === 'web' && (sourceType === 'flyer' || sourceType === 'paper_snapshot') && (
             <View style={{ marginTop: 10 }}>
-              <Text style={styles.fieldLabel}>Attach flyer or counter photo (optional)</Text>
+              <Text style={styles.fieldLabel}>Attach a flyer or fridge sheet photo (optional)</Text>
               <input
                 type="file"
                 accept="image/*"
@@ -180,7 +192,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                   if (file) {
                     setAttachedFileName(file.name);
                     if (!rawInput.trim()) {
-                      setRawInput(`Photo attached: ${file.name} — add or verify event details below.`);
+                      setRawInput(`Photo attached: ${file.name} — add or check the details below.`);
                     }
                   }
                 }}
@@ -189,12 +201,12 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
             </View>
           )}
 
-          <Text style={styles.fieldLabel}>Paste text, ICS block, or photo caption</Text>
+          <Text style={styles.fieldLabel}>Paste a text, flyer info, or quick note</Text>
           <TextInput
             style={[styles.input, { minHeight: 105, textAlignVertical: 'top' }]}
             value={rawInput}
             onChangeText={setRawInput}
-            placeholder="Paste a coach text, school flyer excerpt, VEVENT block, or kitchen counter note..."
+            placeholder="Paste a coach text, school flyer, or handwritten fridge note..."
             multiline
             maxLength={2000}
           />
@@ -204,26 +216,26 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
             onPress={handleIngest}
             disabled={submitting}
           >
-            <Ionicons name="shield-checkmark-outline" size={16} color="#FFFFFF" />
+            <Ionicons name="mail-unread-outline" size={16} color="#FFFFFF" />
             <Text style={styles.triageBtnText}>
-              {submitting ? 'Parsing into Triage...' : 'Parse & Queue in Triage'}
+              {submitting ? 'Reading note...' : 'Send to Inbox'}
             </Text>
           </Pressable>
         </View>
 
-        {/* Triage Queue with Status Filter Tabs */}
+        {/* Inbox Queue */}
         <View style={[{ gap: 12 }, isWide && { flex: 1.45 }]}>
           <View style={styles.filterTabRow}>
-            {STATUS_TABS.map((st) => {
-              const active = statusFilter === st;
+            {STATUS_TABS.map((tab) => {
+              const active = statusFilter === tab.id;
               return (
                 <Pressable
-                  key={st}
+                  key={tab.id}
                   style={[styles.filterTab, active && styles.filterTabActive]}
-                  onPress={() => setStatusFilter(st)}
+                  onPress={() => setStatusFilter(tab.id)}
                 >
                   <Text style={[styles.filterTabText, active && styles.filterTabTextActive]}>
-                    {st} ({countsByStatus[st]})
+                    {tab.label} ({countsByStatus[tab.id]})
                   </Text>
                 </Pressable>
               );
@@ -233,11 +245,13 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
           {filteredDiffs.length === 0 ? (
             <View style={styles.emptyCard}>
               <Ionicons name="checkmark-circle-outline" size={28} color={COLORS.sage} />
-              <Text style={styles.cardTitle}>No {statusFilter} triage items</Text>
+              <Text style={styles.cardTitle}>
+                {statusFilter === 'pending' ? "You're all caught up" : 'Nothing here yet'}
+              </Text>
               <Text style={styles.pageSubtitle}>
                 {statusFilter === 'pending'
-                  ? 'All incoming changes have been reviewed. Paste an SMS or pull Google Calendar to queue a candidate.'
-                  : `Items you mark as ${statusFilter} will appear here.`}
+                  ? 'Nothing waiting on you. Drop a text or pull from Google Calendar anytime.'
+                  : 'Items you review will show up here.'}
               </Text>
             </View>
           ) : (
@@ -251,15 +265,12 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                 <View key={diff.id} style={[styles.diffCard, diff.status !== 'pending' && { borderColor: COLORS.borderSubtle }]}>
                   <View style={styles.cardHeaderRow}>
                     <View style={styles.sourceBadge}>
-                      <Text style={styles.sourceBadgeText}>From: {diff.sourceType.replace('_', ' ')}</Text>
+                      <Text style={styles.sourceBadgeText}>{SOURCE_DISPLAY[diff.sourceType]}</Text>
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <Text style={styles.confidenceText}>
-                        {Math.round(diff.confidence * 100)}% · {diff.actionType.replace('_', ' ')}
-                      </Text>
                       {diff.status === 'pending' && (
                         <Pressable onPress={() => setEditingId(isEditing ? null : diff.id)}>
-                          <Text style={styles.linkText}>{isEditing ? 'Done editing' : 'Edit inline'}</Text>
+                          <Text style={styles.linkText}>{isEditing ? 'Done' : 'Edit details'}</Text>
                         </Pressable>
                       )}
                     </View>
@@ -271,7 +282,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
 
                   {isEditing ? (
                     <View style={styles.editBox}>
-                      <Text style={styles.fieldLabel}>Title</Text>
+                      <Text style={styles.fieldLabel}>What is it?</Text>
                       <TextInput
                         style={styles.input}
                         value={diff.proposedTitle}
@@ -279,7 +290,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                       />
                       <View style={styles.twoCol}>
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.fieldLabel}>Date (YYYY-MM-DD)</Text>
+                          <Text style={styles.fieldLabel}>Date</Text>
                           <TextInput
                             style={styles.input}
                             value={diff.proposedDate}
@@ -287,7 +298,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                           />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.fieldLabel}>Location</Text>
+                          <Text style={styles.fieldLabel}>Where</Text>
                           <TextInput
                             style={styles.input}
                             value={diff.proposedLocation}
@@ -297,7 +308,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                       </View>
                       <View style={styles.twoCol}>
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.fieldLabel}>Start (HH:MM)</Text>
+                          <Text style={styles.fieldLabel}>Starts</Text>
                           <TextInput
                             style={styles.input}
                             value={diff.proposedStartTime}
@@ -305,7 +316,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                           />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.fieldLabel}>End (HH:MM)</Text>
+                          <Text style={styles.fieldLabel}>Ends</Text>
                           <TextInput
                             style={styles.input}
                             value={diff.proposedEndTime}
@@ -325,28 +336,28 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                     </>
                   )}
 
-                  {/* Field-Level Before -> After Diff Preview */}
+                  {/* What Changed Preview */}
                   {targetEvent && diff.status === 'pending' && (
                     <View style={styles.diffCompareBox}>
-                      <Text style={styles.diffCompareHeader}>Before → After (merging into {targetEvent.title})</Text>
+                      <Text style={styles.diffCompareHeader}>What changed (updating {targetEvent.title})</Text>
                       {(targetEvent.date !== diff.proposedDate ||
                         targetEvent.startTime !== diff.proposedStartTime ||
                         targetEvent.endTime !== diff.proposedEndTime) && (
                         <Text style={styles.diffCompareLine}>
-                          Time: {targetEvent.date} {formatTime12h(targetEvent.startTime)}–{formatTime12h(targetEvent.endTime)} →{' '}
+                          Was {targetEvent.date} {formatTime12h(targetEvent.startTime)}–{formatTime12h(targetEvent.endTime)} →{' '}
                           <Text style={styles.diffAfter}>
-                            {diff.proposedDate} {formatTime12h(diff.proposedStartTime)}–{formatTime12h(diff.proposedEndTime)}
+                            Now {diff.proposedDate} {formatTime12h(diff.proposedStartTime)}–{formatTime12h(diff.proposedEndTime)}
                           </Text>
                         </Text>
                       )}
                       {targetEvent.location !== diff.proposedLocation && diff.proposedLocation ? (
                         <Text style={styles.diffCompareLine}>
-                          Location: {targetEvent.location || '(none)'} → <Text style={styles.diffAfter}>{diff.proposedLocation}</Text>
+                          Place: {targetEvent.location || '(none)'} → <Text style={styles.diffAfter}>{diff.proposedLocation}</Text>
                         </Text>
                       ) : null}
                       {targetEvent.title !== diff.proposedTitle && (
                         <Text style={styles.diffCompareLine}>
-                          Title: {targetEvent.title} → <Text style={styles.diffAfter}>{diff.proposedTitle}</Text>
+                          Name: {targetEvent.title} → <Text style={styles.diffAfter}>{diff.proposedTitle}</Text>
                         </Text>
                       )}
                     </View>
@@ -366,13 +377,13 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
 
                   {diff.status === 'pending' && events.length > 0 && (
                     <View style={{ marginTop: 10 }}>
-                      <Text style={styles.fieldLabel}>Merge target (optional)</Text>
+                      <Text style={styles.fieldLabel}>Update an existing plan? (optional)</Text>
                       <View style={styles.pillRow}>
                         <Pressable
                           style={[styles.pill, !selectedTargetId && styles.pillActive]}
                           onPress={() => setMergeTargets((p) => ({ ...p, [diff.id]: '' }))}
                         >
-                          <Text style={[styles.pillText, !selectedTargetId && styles.pillTextActive]}>New Event</Text>
+                          <Text style={[styles.pillText, !selectedTargetId && styles.pillTextActive]}>Brand New</Text>
                         </Pressable>
                         {events.slice(0, 4).map((ev) => (
                           <Pressable
@@ -393,7 +404,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                     <View style={styles.resolveRow}>
                       <Pressable style={styles.sageBtn} onPress={() => onResolveDiff(diff, 'approved')}>
                         <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" />
-                        <Text style={styles.btnWhiteText}>Approve as New</Text>
+                        <Text style={styles.btnWhiteText}>Add to Calendar</Text>
                       </Pressable>
                       {selectedTargetId ? (
                         <Pressable
@@ -401,18 +412,20 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                           onPress={() => onResolveDiff(diff, 'merged', selectedTargetId)}
                         >
                           <Ionicons name="git-merge-outline" size={15} color="#FFFFFF" />
-                          <Text style={styles.btnWhiteText}>Edit & Merge</Text>
+                          <Text style={styles.btnWhiteText}>Update Plan</Text>
                         </Pressable>
                       ) : null}
                       <Pressable style={styles.secondaryBtn} onPress={() => onResolveDiff(diff, 'dismissed')}>
                         <Ionicons name="close-circle-outline" size={15} color={COLORS.inkPrimary} />
-                        <Text style={styles.secondaryBtnText}>Dismiss</Text>
+                        <Text style={styles.secondaryBtnText}>Skip</Text>
                       </Pressable>
                     </View>
                   ) : (
                     <View style={{ marginTop: 8 }}>
                       <View style={[styles.statusTag, { alignSelf: 'flex-start' }]}>
-                        <Text style={styles.statusTagText}>Status: {diff.status}</Text>
+                        <Text style={styles.statusTagText}>
+                          {STATUS_TABS.find((t) => t.id === diff.status)?.label || diff.status}
+                        </Text>
                       </View>
                     </View>
                   )}
