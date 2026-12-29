@@ -274,7 +274,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 <Ionicons name="calendar-outline" size={28} color={COLORS.inkMuted} />
                 <Text style={styles.emptyTitle}>Nothing planned yet</Text>
                 <Text style={styles.emptyBody}>
-                  Add a plan directly, or drop a coach text or flyer into your Inbox.
+                  Add a plan here, or send texts, flyers, and notes to your Inbox.
                 </Text>
                 <Pressable style={styles.primaryBtn} onPress={openNewEvent}>
                   <Ionicons name="add" size={16} color="#FFFFFF" />

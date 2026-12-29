@@ -113,7 +113,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
       <View>
         <Text style={styles.pageTitle}>Inbox</Text>
         <Text style={styles.pageSubtitle}>
-          Coach texts, school flyers, and calendar updates land here first — nothing hits the family calendar until you say yes.
+          Texts, flyers, notes, and calendar updates land here first — nothing hits the family calendar until you say yes.
         </Text>
       </View>
 
@@ -147,12 +147,12 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
       </View>
 
       <View style={[styles.grid, isWide && styles.gridWide]}>
-        {/* Drop Something In */}
+        {/* Add to Inbox */}
         <View style={[styles.card, isWide && { flex: 1 }]}>
           <View style={styles.cardHeaderRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Ionicons name="sparkles-outline" size={17} color={COLORS.triage} />
-              <Text style={styles.cardTitle}>Drop Something In</Text>
+              <Text style={styles.cardTitle}>Add to Inbox</Text>
             </View>
             <Pressable
               onPress={() => {
@@ -201,12 +201,12 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
             </View>
           )}
 
-          <Text style={styles.fieldLabel}>Paste a text, flyer info, or quick note</Text>
+          <Text style={styles.fieldLabel}>Paste a text, flyer, or note</Text>
           <TextInput
             style={[styles.input, { minHeight: 105, textAlignVertical: 'top' }]}
             value={rawInput}
             onChangeText={setRawInput}
-            placeholder="Paste a coach text, school flyer, or handwritten fridge note..."
+            placeholder="Paste a text, flyer, or handwritten note..."
             multiline
             maxLength={2000}
           />
@@ -250,8 +250,8 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
               </Text>
               <Text style={styles.pageSubtitle}>
                 {statusFilter === 'pending'
-                  ? 'Nothing waiting on you. Drop a text or pull from Google Calendar anytime.'
-                  : 'Items you review will show up here.'}
+                  ? 'Nothing waiting in your Inbox. Send a text, flyer, or note here anytime.'
+                  : 'Updates you review will show up here.'}
               </Text>
             </View>
           ) : (

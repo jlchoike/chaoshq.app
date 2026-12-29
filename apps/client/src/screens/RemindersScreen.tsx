@@ -59,7 +59,7 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
     if (triageSummaryEnabled && pendingCount > 0) {
       nudges.push({
         id: 'nudge-triage',
-        title: `${pendingCount} ${pendingCount === 1 ? 'thing' : 'things'} waiting in your Inbox`,
+        title: `${pendingCount} ${pendingCount === 1 ? 'update' : 'updates'} waiting in your Inbox`,
         detail: `Bundled for ${formatTime12h(morningDigestTime)} summary · Tap to review`,
         kind: 'Inbox',
         targetMode: 'triage',
