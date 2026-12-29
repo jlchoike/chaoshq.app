@@ -23,6 +23,8 @@ import { shareOrCopyText } from '../utils/pwa';
 interface PlaybookModalProps {
   visible: boolean;
   defaultStartDate: string;
+  showGuide: boolean;
+  onDismissGuide: () => void;
   onClose: () => void;
   onLaunchPlaybook: (
     plan: GeneratedPlaybookPlan,
@@ -40,6 +42,8 @@ interface PlaybookModalProps {
 export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   visible,
   defaultStartDate,
+  showGuide,
+  onDismissGuide,
   onClose,
   onLaunchPlaybook,
 }) => {
@@ -185,6 +189,30 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
             </View>
           ) : !selected ? (
             <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={styles.grid}>
+              {showGuide && (
+                <View style={styles.guideBox}>
+                  <View style={styles.guideHeader}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                      <Ionicons name="compass-outline" size={15} color={COLORS.slate} />
+                      <Text style={styles.guideTitle}>How Playbooks save you hours</Text>
+                    </View>
+                    <Pressable style={styles.guideDismiss} onPress={onDismissGuide}>
+                      <Text style={styles.guideDismissText}>Got it</Text>
+                    </Pressable>
+                  </View>
+                  <View style={styles.guideStepsRow}>
+                    <Text style={styles.guideStepText}>
+                      <Text style={{ fontWeight: '700' }}>1. Pick a routine</Text> (Carpool, Sports, Sitter, Meal Train)
+                    </Text>
+                    <Text style={styles.guideStepText}>
+                      <Text style={{ fontWeight: '700' }}>2. Auto-build runs</Text> with Who's On It? spots ready to claim
+                    </Text>
+                    <Text style={styles.guideStepText}>
+                      <Text style={{ fontWeight: '700' }}>3. Text 1 private link</Text> — neighbors & sitters see ONLY that playbook (no login!)
+                    </Text>
+                  </View>
+                </View>
+              )}
               <Text style={styles.subtitle}>
                 Pick a routine below to generate recurring plans, Who's On It? helper spots, and a scoped Magic Link in one tap.
               </Text>
@@ -454,4 +482,25 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   secondaryBtnText: { color: COLORS.inkPrimary, fontSize: 13, fontWeight: '600' },
+  guideBox: {
+    backgroundColor: COLORS.slateBg,
+    borderWidth: 1,
+    borderColor: COLORS.slateBorder,
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+  },
+  guideHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  guideTitle: { fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary },
+  guideDismiss: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: COLORS.slateBorder,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  guideDismissText: { fontSize: 11, fontWeight: '700', color: COLORS.slate },
+  guideStepsRow: { gap: 4 },
+  guideStepText: { fontSize: 12, color: COLORS.inkSecondary, lineHeight: 17 },
 });

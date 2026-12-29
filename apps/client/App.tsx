@@ -26,14 +26,19 @@ import { InstallAppModal } from './src/components/InstallAppModal';
 import { OfflineBanner } from './src/components/OfflineBanner';
 import { QuickScanFab } from './src/components/QuickScanFab';
 import { PlaybookModal } from './src/components/PlaybookModal';
+import { QuickStartOverlay } from './src/components/QuickStartOverlay';
 import {
   advanceWelcomeStep,
   completeWelcome,
+  dismissPlaybookGuide,
+  dismissQuickStart,
   dismissScreenTip,
   loadPersistedGuideState,
   persistGuideState,
   previousWelcomeStep,
   replayAllGuides,
+  shouldShowPlaybookGuide,
+  shouldShowQuickStart,
   shouldShowScreenTip,
   WELCOME_STEPS,
 } from './src/services/guideEngine';
@@ -227,7 +232,7 @@ function AuthenticatedApp() {
     styleEl.textContent = `
       @media print {
         body { background: #ffffff !important; }
-        #top-header, #mobile-nav, #preview-banner, #install-banner, #offline-banner, #quick-scan-fab, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #screen-guide-overlay, #toast-bar {
+        #top-header, #mobile-nav, #preview-banner, #install-banner, #offline-banner, #quick-scan-fab, #quick-start-overlay, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #screen-guide-overlay, #toast-bar {
           display: none !important;
         }
       }
@@ -442,6 +447,16 @@ function AuthenticatedApp() {
           />
         )}
 
+        <QuickStartOverlay
+          visible={shouldShowQuickStart(guideState, activeTab)}
+          installMode={installMode}
+          onOpenPlaybooks={() => setPlaybookModalOpen(true)}
+          onJumpToInbox={() => setActiveTab('triage')}
+          onJumpToSharing={() => setActiveTab('reminders')}
+          onOpenInstall={() => setInstallModalOpen(true)}
+          onDismiss={() => setGuideState((cur) => dismissQuickStart(cur))}
+        />
+
         <ScreenGuideOverlay
           tab={activeTab}
           visible={shouldShowScreenTip(guideState, activeTab)}
@@ -546,6 +561,8 @@ function AuthenticatedApp() {
       <PlaybookModal
         visible={playbookModalOpen}
         defaultStartDate={selectedDate}
+        showGuide={shouldShowPlaybookGuide(guideState)}
+        onDismissGuide={() => setGuideState((cur) => dismissPlaybookGuide(cur))}
         onClose={() => setPlaybookModalOpen(false)}
         onLaunchPlaybook={household.launchPlaybook}
       />
