@@ -693,27 +693,34 @@ function AuthenticatedApp() {
 
       {!isDesktop && (
         <View style={styles.mobileNav} nativeID="mobile-nav">
-          {navItems.map((item) => {
-            const active = activeTab === item.id;
-            return (
-              <Pressable key={item.id} style={styles.mobileNavBtn} onPress={() => setActiveTab(item.id)}>
-                <View style={{ position: 'relative' }}>
-                  <Ionicons name={item.icon} size={20} color={active ? COLORS.inkPrimary : COLORS.inkMuted} />
-                  {item.badge ? (
-                    <View style={styles.mobileBadge}>
-                      <Text style={styles.mobileBadgeText}>{item.badge}</Text>
-                    </View>
-                  ) : null}
-                </View>
-                <Text
-                  style={[styles.mobileNavLabel, active && styles.mobileNavLabelActive]}
-                  numberOfLines={1}
-                >
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {navItems
+            .filter((item) => item.id !== 'month')
+            .map((item) => {
+              const active =
+                activeTab === item.id || (activeTab === 'month' && item.id === 'week');
+              return (
+                <Pressable key={item.id} style={styles.mobileNavBtn} onPress={() => setActiveTab(item.id)}>
+                  <View style={{ position: 'relative' }}>
+                    <Ionicons
+                      name={item.icon}
+                      size={20}
+                      color={active ? COLORS.primary : COLORS.inkMuted}
+                    />
+                    {item.badge ? (
+                      <View style={styles.mobileBadge}>
+                        <Text style={styles.mobileBadgeText}>{item.badge}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text
+                    style={[styles.mobileNavLabel, active && styles.mobileNavLabelActive]}
+                    numberOfLines={1}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
         </View>
       )}
 
@@ -801,8 +808,8 @@ const styles = StyleSheet.create({
   alertText: { flex: 1, minWidth: 220, fontSize: 13, color: '#7C2D12' },
   mobileNav: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.97)', borderTopWidth: 1, borderTopColor: COLORS.borderSubtle, paddingVertical: 6 },
   mobileNavBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 4 },
-  mobileNavLabel: { fontSize: 11, color: COLORS.inkMuted, fontWeight: '500' },
-  mobileNavLabelActive: { color: COLORS.inkPrimary, fontWeight: '700' },
+  mobileNavLabel: { fontSize: 11, color: COLORS.inkMuted, fontWeight: '600' },
+  mobileNavLabelActive: { color: COLORS.primary, fontWeight: '700' },
   mobileBadge: { position: 'absolute', top: -4, right: -10, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 999, backgroundColor: COLORS.triage, alignItems: 'center', justifyContent: 'center' },
   mobileBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
   toast: { position: 'absolute', bottom: 72, right: 16, backgroundColor: COLORS.inkPrimary, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },

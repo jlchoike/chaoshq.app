@@ -239,7 +239,35 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <View style={{ flex: 1, minWidth: 200 }}>
-          <Text style={styles.pageTitle}>{headerTitle}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <Text style={styles.pageTitle}>{headerTitle}</Text>
+            {width < 960 && (
+              <View style={styles.modeSwitcher} accessibilityRole="tablist">
+                {(
+                  [
+                    { id: 'day', label: 'Day' },
+                    { id: 'week', label: 'Week' },
+                    { id: 'month', label: 'Month' },
+                  ] as const
+                ).map((item) => {
+                  const active = mode === item.id;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      style={[styles.modePill, active && styles.modePillActive]}
+                      onPress={() => onSwitchMode(item.id)}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Text style={[styles.modePillText, active && styles.modePillTextActive]}>
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </View>
           <Text style={styles.pageSubtitle}>
             {mode === 'day'
               ? `${dayEvents.length} ${dayEvents.length === 1 ? 'plan' : 'plans'} · ${dayTasks.filter((t) => !t.completed).length} to remember`
@@ -815,6 +843,33 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, width: '100%' },
   pageTitle: { fontSize: 24, fontWeight: '700', color: COLORS.inkPrimary, letterSpacing: -0.5 },
   pageSubtitle: { fontSize: 13, color: COLORS.inkSecondary, marginTop: 2 },
+  modeSwitcher: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 9999,
+    padding: 3,
+    gap: 2,
+  },
+  modePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 9999,
+  },
+  modePillActive: {
+    backgroundColor: COLORS.surface,
+  },
+  modePillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  modePillTextActive: {
+    color: COLORS.primary,
+    fontWeight: '700',
+  },
   actionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, maxWidth: '100%' },
   dateNav: {
     flexDirection: 'row',
