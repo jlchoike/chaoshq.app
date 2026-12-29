@@ -26,6 +26,7 @@ import { InstallAppModal } from './src/components/InstallAppModal';
 import { OfflineBanner } from './src/components/OfflineBanner';
 import { QuickScanFab } from './src/components/QuickScanFab';
 import { PlaybookModal } from './src/components/PlaybookModal';
+import { PreviewModeOverlay } from './src/components/PreviewModeOverlay';
 import { QuickStartOverlay } from './src/components/QuickStartOverlay';
 import {
   advanceWelcomeStep,
@@ -232,7 +233,7 @@ function AuthenticatedApp() {
     styleEl.textContent = `
       @media print {
         body { background: #ffffff !important; }
-        #top-header, #mobile-nav, #preview-banner, #install-banner, #offline-banner, #quick-scan-fab, #quick-start-overlay, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #screen-guide-overlay, #toast-bar {
+        #top-header, #mobile-nav, #preview-banner, #preview-overlay, #install-banner, #offline-banner, #quick-scan-fab, #quick-start-overlay, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #screen-guide-overlay, #toast-bar {
           display: none !important;
         }
       }
@@ -304,7 +305,16 @@ function AuthenticatedApp() {
               <Text style={styles.brandMarkText}>C</Text>
             </View>
             <View>
-              <Text style={styles.brandTitle}>ChaosHQ</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.brandTitle}>ChaosHQ</Text>
+                {household.authReady && !household.user && (
+                  <View style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 }}>
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400E', letterSpacing: 0.4 }}>
+                      PREVIEW
+                    </Text>
+                  </View>
+                )}
+              </View>
               {isDesktop && <Text style={styles.brandTag}>Family schedule, minus the chaos</Text>}
             </View>
           </View>
@@ -583,6 +593,15 @@ function AuthenticatedApp() {
         onClose={() => setPlaybookModalOpen(false)}
         onToast={showToast}
         onLaunchPlaybook={household.launchPlaybook}
+      />
+
+      <PreviewModeOverlay
+        visible={household.authReady && !household.user && !guideState.welcomeOpen}
+        isDesktop={isDesktop}
+        embedded={embedded}
+        onSignIn={household.signIn}
+        onOpenStandalone={openStandalone}
+        onStartTour={handleReplayGuides}
       />
 
       {!isDesktop && (
