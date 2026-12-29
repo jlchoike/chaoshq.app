@@ -164,3 +164,15 @@ func TestParsePhotoWithGeminiFallsBackOnUpstreamError(t *testing.T) {
 		t.Fatalf("expected graceful fallback item + warning, got %+v", res)
 	}
 }
+
+func TestResolveGeminiEndpoint(t *testing.T) {
+	if got := ResolveGeminiEndpoint("AQ.Ab8test", ""); got != DefaultVertexExpressEndpoint {
+		t.Fatalf("AQ. key endpoint = %q, want %q", got, DefaultVertexExpressEndpoint)
+	}
+	if got := ResolveGeminiEndpoint("AIzaSyTest", ""); got != DefaultGeminiEndpoint {
+		t.Fatalf("AIza key endpoint = %q, want %q", got, DefaultGeminiEndpoint)
+	}
+	if got := ResolveGeminiEndpoint("AQ.Ab8test", "https://custom.example/"); got != "https://custom.example" {
+		t.Fatalf("override endpoint = %q", got)
+	}
+}

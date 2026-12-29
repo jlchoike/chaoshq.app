@@ -15,10 +15,23 @@ import (
 )
 
 const (
-	DefaultGeminiModel    = "gemini-2.5-flash"
-	DefaultGeminiEndpoint = "https://generativelanguage.googleapis.com/v1beta/models"
-	MaxPhotoEvents        = 60
+	DefaultGeminiModel           = "gemini-2.5-flash"
+	DefaultGeminiEndpoint        = "https://generativelanguage.googleapis.com/v1beta/models"
+	DefaultVertexExpressEndpoint = "https://aiplatform.googleapis.com/v1/publishers/google/models"
+	MaxPhotoEvents               = 60
 )
+
+// ResolveGeminiEndpoint selects the Vertex AI Express endpoint for AQ.* keys
+// and the Google AI Studio endpoint for standard AIza* keys unless overridden.
+func ResolveGeminiEndpoint(apiKey, override string) string {
+	if trimmed := strings.TrimRight(strings.TrimSpace(override), "/"); trimmed != "" {
+		return trimmed
+	}
+	if strings.HasPrefix(strings.TrimSpace(apiKey), "AQ.") {
+		return DefaultVertexExpressEndpoint
+	}
+	return DefaultGeminiEndpoint
+}
 
 // VisionConfig configures multimodal photo extraction via the Gemini API.
 type VisionConfig struct {
@@ -50,15 +63,15 @@ type PhotoParseResult struct {
 }
 
 type visionEvent struct {
-	Title     string `json:"title"`
-	Date      string `json:"date"`
-	StartTime string `json:"startTime"`
-	EndTime   string `json:"endTime"`
-	Location  string `json:"location"`
-	Category  string `json:"category"`
-	Notes     string `json:"notes"`
+	Title      string  `json:"title"`
+	Date       string  `json:"date"`
+	StartTime  string  `json:"startTime"`
+	EndTime    string  `json:"endTime"`
+	Location   string  `json:"location"`
+	Category   string  `json:"category"`
+	Notes      string  `json:"notes"`
 	Confidence float64 `json:"confidence"`
-	Helpers   []struct {
+	Helpers    []struct {
 		Type  string `json:"type"`
 		Label string `json:"label"`
 	} `json:"helpers"`
@@ -96,10 +109,7 @@ func ParsePhotoWithGemini(
 	if model == "" {
 		model = DefaultGeminiModel
 	}
-	endpoint := strings.TrimRight(strings.TrimSpace(cfg.Endpoint), "/")
-	if endpoint == "" {
-		endpoint = DefaultGeminiEndpoint
-	}
+	endpoint := ResolveGeminiEndpoint(cfg.APIKey, cfg.Endpoint)
 	client := cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{Timeout: 45 * time.Second}
@@ -109,6 +119,7 @@ func ParsePhotoWithGemini(
 	payload := map[string]any{
 		"contents": []map[string]any{
 			{
+				"role": "user",
 				"parts": []map[string]any{
 					{"text": prompt},
 					{
