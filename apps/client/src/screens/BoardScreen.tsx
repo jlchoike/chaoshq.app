@@ -45,6 +45,7 @@ interface BoardScreenProps {
   onCreateTask: (draft: Omit<HouseholdTask, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   onToggleTask: (task: HouseholdTask) => Promise<void>;
   onDeleteTask: (taskId: string) => Promise<void>;
+  onClearAllTasks: () => Promise<void>;
   onPushEventToCalendar: (event: HouseholdEvent) => void;
   onPushTaskToGoogleTasks: (task: HouseholdTask) => void;
   onToast: (msg: string) => void;
@@ -67,6 +68,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   onCreateTask,
   onToggleTask,
   onDeleteTask,
+  onClearAllTasks,
   onPushEventToCalendar,
   onPushTaskToGoogleTasks,
   onToast,
@@ -352,10 +354,23 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 <Text style={styles.cardTitle}>Linked & Daily Tasks</Text>
                 <Text style={styles.cardSubtitle}>Pinned relative to events or due today</Text>
               </View>
-              <Pressable style={styles.secondaryBtn} onPress={openNewTask}>
-                <Ionicons name="add" size={15} color={COLORS.inkPrimary} />
-                <Text style={styles.secondaryBtnText}>Task</Text>
-              </Pressable>
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                {tasks.length > 0 && (
+                  <Pressable
+                    style={[styles.secondaryBtn, { borderColor: COLORS.triageBorder }]}
+                    onPress={onClearAllTasks}
+                  >
+                    <Ionicons name="trash-outline" size={14} color={COLORS.triage} />
+                    <Text style={[styles.secondaryBtnText, { color: COLORS.triage }]}>
+                      Clear All ({tasks.length})
+                    </Text>
+                  </Pressable>
+                )}
+                <Pressable style={styles.secondaryBtn} onPress={openNewTask}>
+                  <Ionicons name="add" size={15} color={COLORS.inkPrimary} />
+                  <Text style={styles.secondaryBtnText}>Task</Text>
+                </Pressable>
+              </View>
             </View>
 
             {dayTasks.length === 0 ? (

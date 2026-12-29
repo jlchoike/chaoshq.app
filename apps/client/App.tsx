@@ -218,6 +218,7 @@ export default function App() {
             onCreateTask={household.createTask}
             onToggleTask={household.toggleTask}
             onDeleteTask={household.deleteTask}
+            onClearAllTasks={household.clearAllTasks}
             onPushEventToCalendar={household.requestPushEventToCalendar}
             onPushTaskToGoogleTasks={household.requestPushTaskToGoogleTasks}
             onToast={showToast}

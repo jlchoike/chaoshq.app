@@ -309,6 +309,13 @@ export function useHousehold(
       onToast('Task deleted.');
     },
 
+    clearAllTasks: async () => {
+      const u = await ensureSignedIn();
+      if (!u) return;
+      const count = await householdStore.clearAllTasks(tasks);
+      onToast(`Cleared ${count} ${count === 1 ? 'task' : 'tasks'} from ChaosHQ.`);
+    },
+
     ingestRaw: async (rawInput: string, sourceType: TriageSourceType) => {
       const u = await ensureSignedIn();
       if (!u) return;

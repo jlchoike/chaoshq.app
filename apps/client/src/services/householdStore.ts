@@ -174,6 +174,19 @@ export const householdStore = {
     }
   },
 
+  async clearAllTasks(tasks: HouseholdTask[]): Promise<number> {
+    let deleted = 0;
+    try {
+      for (const task of tasks) {
+        await deleteDoc(doc(db, 'tasks', task.id));
+        deleted += 1;
+      }
+      return deleted;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, 'tasks');
+    }
+  },
+
   async queueTriageIntake(params: {
     uid: string;
     idToken: string;
