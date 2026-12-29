@@ -168,9 +168,10 @@ type SharedGroupMember struct {
 // SharedGroup bridges multiple ChaosHQ households around a shared Magic Link /
 // Playbook without requiring zero-login neighbors to create accounts.
 type SharedInviteRecord struct {
-	Email        string `json:"email" firestore:"email"`
+	Email        string `json:"email,omitempty" firestore:"email,omitempty"`
+	Phone        string `json:"phone,omitempty" firestore:"phone,omitempty"`
 	InvitedByUID string `json:"invitedByUid" firestore:"invitedByUid"`
-	DeliveryMode string `json:"deliveryMode" firestore:"deliveryMode"` // "email_sent" | "mailto_fallback"
+	DeliveryMode string `json:"deliveryMode" firestore:"deliveryMode"` // "email_sent" | "mailto_fallback" | "sms_sent" | "sms_fallback"
 	SentAt       string `json:"sentAt" firestore:"sentAt"`
 }
 
@@ -184,6 +185,7 @@ type SharedGroup struct {
 	FollowerUIDs  []string             `json:"followerUids" firestore:"followerUids"`
 	Members       []SharedGroupMember  `json:"members" firestore:"members"`
 	InvitedEmails []SharedInviteRecord `json:"invitedEmails,omitempty" firestore:"invitedEmails,omitempty"`
+	InvitedPhones []SharedInviteRecord `json:"invitedPhones,omitempty" firestore:"invitedPhones,omitempty"`
 	UpdatedAt     string               `json:"updatedAt" firestore:"updatedAt"`
 }
 

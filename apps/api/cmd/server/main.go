@@ -15,6 +15,7 @@ import (
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/api"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/intake"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/invites"
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/notifications"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/store"
 	synceng "github.com/jlchoike/chaoshq.app/apps/api/internal/sync"
 )
@@ -69,6 +70,20 @@ func main() {
 		srv.EmailSender = &invites.ResendSender{
 			APIKey: resendKey,
 			From:   os.Getenv("INVITE_FROM_EMAIL"),
+		}
+	}
+	if sid := os.Getenv("TWILIO_ACCOUNT_SID"); sid != "" && os.Getenv("TWILIO_AUTH_TOKEN") != "" && os.Getenv("TWILIO_FROM_NUMBER") != "" {
+		srv.SMSSender = &notifications.TwilioSender{
+			AccountSID: sid,
+			AuthToken:  os.Getenv("TWILIO_AUTH_TOKEN"),
+			FromNumber: os.Getenv("TWILIO_FROM_NUMBER"),
+		}
+	}
+	if vapidPub := os.Getenv("VAPID_PUBLIC_KEY"); vapidPub != "" && os.Getenv("VAPID_PRIVATE_KEY") != "" {
+		srv.PushSender = &notifications.WebPushSender{
+			VAPIDPublicKey:  vapidPub,
+			VAPIDPrivateKey: os.Getenv("VAPID_PRIVATE_KEY"),
+			Subscriber:      os.Getenv("VAPID_SUBSCRIBER"),
 		}
 	}
 

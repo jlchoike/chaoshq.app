@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/invites"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/models"
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/notifications"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/share"
 )
 
@@ -303,6 +305,7 @@ func (s *Server) handleSendPlaybookInvites(w http.ResponseWriter, r *http.Reques
 
 	var body struct {
 		Emails        []string `json:"emails"`
+		Phones        []string `json:"phones"`
 		OrganizerName string   `json:"organizerName"`
 		PersonalNote  string   `json:"personalNote"`
 		Origin        string   `json:"origin"`
@@ -312,9 +315,10 @@ func (s *Server) handleSendPlaybookInvites(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	recipients := invites.ParseEmailList(body.Emails)
-	if len(recipients) == 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "please enter at least one valid email address"})
+	emailRecipients := invites.ParseEmailList(body.Emails)
+	phoneRecipients := notifications.ParsePhoneList(body.Phones)
+	if len(emailRecipients) == 0 && len(phoneRecipients) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "please enter at least one valid email address or phone number"})
 		return
 	}
 
@@ -329,28 +333,65 @@ func (s *Server) handleSendPlaybookInvites(w http.ResponseWriter, r *http.Reques
 		ShareURL:      shareURL,
 		PersonalNote:  body.PersonalNote,
 		Permission:    link.Permission,
-	}, recipients)
+	}, emailRecipients)
 
-	deliveryMode := "mailto_fallback"
-	warning := ""
-	if s.EmailSender != nil {
-		if err := s.EmailSender.Send(r.Context(), recipients, built.Subject, built.TextBody, built.HTMLBody); err != nil {
-			warning = "Direct email send failed; use the pre-filled email button below instead."
-		} else {
-			deliveryMode = "email_sent"
+	nowISO := s.now().UTC().Format(time.RFC3339)
+	records := make([]models.SharedInviteRecord, 0, len(emailRecipients)+len(phoneRecipients))
+	var warnings []string
+
+	// 1. Email delivery (Resend direct or mailto: fallback)
+	deliveryMode := "none"
+	if len(emailRecipients) > 0 {
+		deliveryMode = "mailto_fallback"
+		if s.EmailSender != nil {
+			if err := s.EmailSender.Send(r.Context(), emailRecipients, built.Subject, built.TextBody, built.HTMLBody); err != nil {
+				warnings = append(warnings, "Direct email send failed; use the pre-filled email button below instead.")
+			} else {
+				deliveryMode = "email_sent"
+			}
+		}
+		for _, em := range emailRecipients {
+			records = append(records, models.SharedInviteRecord{
+				Email:        em,
+				InvitedByUID: uid,
+				DeliveryMode: deliveryMode,
+				SentAt:       nowISO,
+			})
 		}
 	}
 
-	nowISO := s.now().UTC().Format(time.RFC3339)
-	records := make([]models.SharedInviteRecord, 0, len(recipients))
-	for _, em := range recipients {
-		records = append(records, models.SharedInviteRecord{
-			Email:        em,
-			InvitedByUID: uid,
-			DeliveryMode: deliveryMode,
-			SentAt:       nowISO,
-		})
+	// 2. SMS delivery (Twilio direct or sms: fallback)
+	smsText := fmt.Sprintf("Join our %s schedule on ChaosHQ (no login needed): %s", link.Label, shareURL)
+	if note := strings.TrimSpace(body.PersonalNote); note != "" {
+		smsText = fmt.Sprintf("Join our %s schedule (%s): %s", link.Label, note, shareURL)
 	}
+	smsURL := notifications.BuildSMSLink(phoneRecipients, smsText)
+	smsDeliveryMode := "none"
+	if len(phoneRecipients) > 0 {
+		smsDeliveryMode = "sms_fallback"
+		if s.SMSSender != nil {
+			allSent := true
+			for _, phone := range phoneRecipients {
+				if err := s.SMSSender.SendSMS(r.Context(), phone, smsText); err != nil {
+					allSent = false
+				}
+			}
+			if allSent {
+				smsDeliveryMode = "sms_sent"
+			} else {
+				warnings = append(warnings, "Direct SMS send had an issue; use the Text via SMS button below instead.")
+			}
+		}
+		for _, ph := range phoneRecipients {
+			records = append(records, models.SharedInviteRecord{
+				Phone:        ph,
+				InvitedByUID: uid,
+				DeliveryMode: smsDeliveryMode,
+				SentAt:       nowISO,
+			})
+		}
+	}
+
 	group, err := s.Store.RecordSharedGroupInvites(r.Context(), link, records, nowISO)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save invitations"})
@@ -358,13 +399,97 @@ func (s *Server) handleSendPlaybookInvites(w http.ResponseWriter, r *http.Reques
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":           true,
-		"deliveryMode": deliveryMode,
-		"invited":      recipients,
-		"mailtoUrl":    built.MailtoURL,
-		"smsUrl":       built.SMSURL,
-		"subject":      built.Subject,
-		"warning":      warning,
-		"group":        group,
+		"ok":              true,
+		"deliveryMode":    deliveryMode,
+		"smsDeliveryMode": smsDeliveryMode,
+		"invited":         emailRecipients,
+		"invitedPhones":   phoneRecipients,
+		"mailtoUrl":       built.MailtoURL,
+		"smsUrl":          smsURL,
+		"subject":         built.Subject,
+		"warning":         strings.Join(warnings, " "),
+		"group":           group,
 	})
+}
+
+func (s *Server) sendPushBestEffort(ctx context.Context, ownerID string, payload notifications.PushPayload) {
+	if s.PushSender == nil || s.Store == nil || strings.TrimSpace(ownerID) == "" {
+		return
+	}
+	sub, err := s.Store.GetPushSubscription(ctx, ownerID)
+	if err != nil || strings.TrimSpace(sub.Endpoint) == "" {
+		return
+	}
+	_ = s.PushSender.SendPush(ctx, sub, payload)
+}
+
+func (s *Server) handleGetVapidPublicKey(w http.ResponseWriter, _ *http.Request) {
+	pub := ""
+	if s.PushSender != nil {
+		pub = s.PushSender.PublicKey()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"configured": pub != "",
+		"publicKey":  pub,
+	})
+}
+
+func (s *Server) handlePushTest(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	if s.PushSender == nil || s.PushSender.PublicKey() == "" {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":           false,
+			"deliveryMode": "local_only",
+			"message":      "Server push keys are not configured yet; using device-local alert.",
+		})
+		return
+	}
+	sub, err := s.Store.GetPushSubscription(r.Context(), uid)
+	if err != nil || strings.TrimSpace(sub.Endpoint) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no push subscription saved for this device yet — enable Phone Alerts first"})
+		return
+	}
+	err = s.PushSender.SendPush(r.Context(), sub, notifications.PushPayload{
+		Title:      "ChaosHQ Heads-Up",
+		Body:       "Real server push notifications are live! Tap anytime to check your Inbox.",
+		TargetMode: "triage",
+	})
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "push delivery failed: " + err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":           true,
+		"deliveryMode": "web_push_sent",
+	})
+}
+
+func (s *Server) handleNotificationChannels(w http.ResponseWriter, _ *http.Request) {
+	pushLive := s.PushSender != nil && s.PushSender.PublicKey() != ""
+	emailDirect := s.EmailSender != nil
+	smsDirect := s.SMSSender != nil
+	writeJSON(w, http.StatusOK, map[string]any{
+		"push": map[string]any{
+			"configured": pushLive,
+			"mode":       ternaryStr(pushLive, "web_push_vapid", "local_only"),
+		},
+		"email": map[string]any{
+			"configured": emailDirect,
+			"mode":       ternaryStr(emailDirect, "resend_direct", "mailto_fallback"),
+		},
+		"sms": map[string]any{
+			"configured": smsDirect,
+			"mode":       ternaryStr(smsDirect, "twilio_direct", "sms_app_fallback"),
+		},
+	})
+}
+
+func ternaryStr(cond bool, a, b string) string {
+	if cond {
+		return a
+	}
+	return b
 }

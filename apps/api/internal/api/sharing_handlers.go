@@ -12,6 +12,7 @@ import (
 
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/intake"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/models"
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/notifications"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/share"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/store"
 )
@@ -229,6 +230,20 @@ func (s *Server) handleShareClaimChip(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save helper update"})
 		return
 	}
+	actionWord := "claimed a spot on"
+	if body.Unclaim {
+		actionWord = "opened up a spot on"
+	}
+	actor := strings.TrimSpace(body.GuestName)
+	if actor == "" {
+		actor = "Someone"
+	}
+	s.sendPushBestEffort(r.Context(), link.OwnerID, notifications.PushPayload{
+		Title:      "ChaosHQ · " + link.Label,
+		Body:       fmt.Sprintf("%s %s %s (%s)", actor, actionWord, updated.Title, updated.Date),
+		TargetMode: "day",
+		TargetDate: updated.Date,
+	})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":    true,
 		"event": share.ProjectSharedEvents([]models.HouseholdEvent{updated})[0],

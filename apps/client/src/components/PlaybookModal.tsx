@@ -33,8 +33,10 @@ interface ActivePlaybookItem {
 }
 
 interface InviteResult {
-  deliveryMode: 'email_sent' | 'mailto_fallback';
+  deliveryMode: 'email_sent' | 'mailto_fallback' | 'none';
+  smsDeliveryMode?: 'sms_sent' | 'sms_fallback' | 'none';
   invited: string[];
+  invitedPhones?: string[];
   mailtoUrl: string;
   smsUrl: string;
   warning?: string;
@@ -94,6 +96,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   const [afternoonRidersText, setAfternoonRidersText] = useState('Maya, Leo, Sam');
   const [note, setNote] = useState('');
   const [inviteEmailsText, setInviteEmailsText] = useState('');
+  const [invitePhonesText, setInvitePhonesText] = useState('');
   const [createScopedLink, setCreateScopedLink] = useState(true);
   const [launching, setLaunching] = useState(false);
   const [createdShareToken, setCreatedShareToken] = useState<string | null>(null);
@@ -106,6 +109,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   const [loadingActive, setLoadingActive] = useState(false);
   const [editingPlaybook, setEditingPlaybook] = useState<ActivePlaybookItem | null>(null);
   const [editEmailsText, setEditEmailsText] = useState('');
+  const [editPhonesText, setEditPhonesText] = useState('');
   const [editNoteText, setEditNoteText] = useState('');
   const [editInviteResult, setEditInviteResult] = useState<InviteResult | null>(null);
   const [extendingToken, setExtendingToken] = useState<string | null>(null);
@@ -197,9 +201,10 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
   const sendInvitesForToken = async (
     token: string,
     rawEmails: string,
+    rawPhones: string,
     personalNote: string
   ): Promise<InviteResult | null> => {
-    if (!user || !rawEmails.trim()) return null;
+    if (!user || (!rawEmails.trim() && !rawPhones.trim())) return null;
     setSendingInvites(true);
     try {
       const idToken = await user.getIdToken();
@@ -210,7 +215,8 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
           Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify({
-          emails: [rawEmails],
+          emails: rawEmails.trim() ? [rawEmails] : [],
+          phones: rawPhones.trim() ? [rawPhones] : [],
           organizerName: user.displayName || user.email || 'Organizer',
           personalNote: personalNote.trim(),
           origin: getOrigin(),
@@ -218,20 +224,23 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
       });
       const body = (await res.json().catch(() => ({}))) as Partial<InviteResult> & { error?: string };
       if (!res.ok) {
-        onToast(body.error || 'Could not prepare email invitations.');
+        onToast(body.error || 'Could not prepare invitations.');
         return null;
       }
       const result: InviteResult = {
-        deliveryMode: body.deliveryMode || 'mailto_fallback',
+        deliveryMode: body.deliveryMode || 'none',
+        smsDeliveryMode: body.smsDeliveryMode || 'none',
         invited: body.invited || [],
+        invitedPhones: body.invitedPhones || [],
         mailtoUrl: body.mailtoUrl || '',
         smsUrl: body.smsUrl || '',
         warning: body.warning,
       };
-      if (result.deliveryMode === 'email_sent') {
-        onToast(`Sent email invites to ${result.invited.length} ${result.invited.length === 1 ? 'person' : 'people'}!`);
+      const total = result.invited.length + (result.invitedPhones?.length || 0);
+      if (result.deliveryMode === 'email_sent' || result.smsDeliveryMode === 'sms_sent') {
+        onToast(`Sent invitations to ${total} ${total === 1 ? 'person' : 'people'}!`);
       } else {
-        onToast(`Saved ${result.invited.length} ${result.invited.length === 1 ? 'invite' : 'invites'} — tap "Open Email App" to send.`);
+        onToast(`Saved ${total} ${total === 1 ? 'invite' : 'invites'} — tap Email or SMS below to send.`);
       }
       void loadActivePlaybooks();
       return result;
@@ -251,6 +260,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
     setAfternoonRidersText('Maya, Leo, Sam');
     setNote('');
     setInviteEmailsText('');
+    setInvitePhonesText('');
     setCreateScopedLink(true);
     setCreatedShareUrl(null);
     setCreatedShareToken(null);
@@ -298,8 +308,8 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
         const token = res.sharePath.replace(/^\/share\//, '').trim();
         setCreatedShareToken(token);
         setCreatedShareUrl(`${getOrigin()}${res.sharePath}`);
-        if (inviteEmailsText.trim() && token) {
-          const sent = await sendInvitesForToken(token, inviteEmailsText, note);
+        if ((inviteEmailsText.trim() || invitePhonesText.trim()) && token) {
+          const sent = await sendInvitesForToken(token, inviteEmailsText, invitePhonesText, note);
           if (sent) setInviteResult(sent);
         } else {
           void loadActivePlaybooks();
@@ -442,23 +452,43 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
 
               {inviteResult ? (
                 <View style={[styles.guideBox, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.sage }}>
-                    {inviteResult.deliveryMode === 'email_sent'
-                      ? `Email invites sent to ${inviteResult.invited.join(', ')}`
-                      : `Email draft ready for ${inviteResult.invited.join(', ')}`}
-                  </Text>
+                  {inviteResult.invited.length > 0 && (
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.sage }}>
+                      {inviteResult.deliveryMode === 'email_sent'
+                        ? `Email invites sent to ${inviteResult.invited.join(', ')}`
+                        : `Email draft ready for ${inviteResult.invited.join(', ')}`}
+                    </Text>
+                  )}
+                  {inviteResult.invitedPhones && inviteResult.invitedPhones.length > 0 && (
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.sage }}>
+                      {inviteResult.smsDeliveryMode === 'sms_sent'
+                        ? `SMS invites sent to ${inviteResult.invitedPhones.join(', ')}`
+                        : `SMS draft ready for ${inviteResult.invitedPhones.join(', ')}`}
+                    </Text>
+                  )}
                   {inviteResult.warning ? (
                     <Text style={{ fontSize: 12, color: COLORS.inkSecondary }}>{inviteResult.warning}</Text>
                   ) : null}
-                  {inviteResult.deliveryMode === 'mailto_fallback' && inviteResult.mailtoUrl ? (
-                    <Pressable
-                      style={[styles.primaryBtn, { alignSelf: 'flex-start', marginTop: 4 }]}
-                      onPress={() => Linking.openURL(inviteResult.mailtoUrl)}
-                    >
-                      <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
-                      <Text style={styles.primaryBtnText}>Open Email App to Send</Text>
-                    </Pressable>
-                  ) : null}
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                    {inviteResult.deliveryMode === 'mailto_fallback' && inviteResult.mailtoUrl ? (
+                      <Pressable
+                        style={styles.primaryBtn}
+                        onPress={() => Linking.openURL(inviteResult.mailtoUrl)}
+                      >
+                        <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
+                        <Text style={styles.primaryBtnText}>Open Email App</Text>
+                      </Pressable>
+                    ) : null}
+                    {inviteResult.smsDeliveryMode === 'sms_fallback' && inviteResult.smsUrl ? (
+                      <Pressable
+                        style={styles.primaryBtn}
+                        onPress={() => Linking.openURL(inviteResult.smsUrl)}
+                      >
+                        <Ionicons name="chatbubble-outline" size={15} color="#FFFFFF" />
+                        <Text style={styles.primaryBtnText}>Open Messages (SMS)</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                 </View>
               ) : createdShareToken ? (
                 <View style={{ gap: 6 }}>
@@ -470,17 +500,24 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     placeholder="e.g., sarah@gmail.com, mike@yahoo.com"
                     autoCapitalize="none"
                   />
+                  <Text style={styles.label}>Invite people by SMS / phone (optional)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={invitePhonesText}
+                    onChangeText={setInvitePhonesText}
+                    placeholder="e.g., (313) 555-0199, (248) 555-0123"
+                  />
                   <Pressable
                     style={[styles.secondaryBtn, { alignSelf: 'flex-start' }]}
-                    disabled={sendingInvites || !inviteEmailsText.trim()}
+                    disabled={sendingInvites || (!inviteEmailsText.trim() && !invitePhonesText.trim())}
                     onPress={async () => {
-                      const sent = await sendInvitesForToken(createdShareToken, inviteEmailsText, note);
+                      const sent = await sendInvitesForToken(createdShareToken, inviteEmailsText, invitePhonesText, note);
                       if (sent) setInviteResult(sent);
                     }}
                   >
-                    <Ionicons name="mail-outline" size={15} color={COLORS.inkPrimary} />
+                    <Ionicons name="send-outline" size={15} color={COLORS.inkPrimary} />
                     <Text style={styles.secondaryBtnText}>
-                      {sendingInvites ? 'Preparing...' : 'Send Email Invites'}
+                      {sendingInvites ? 'Sending...' : 'Send Invites'}
                     </Text>
                   </Pressable>
                 </View>
@@ -584,6 +621,13 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     placeholder="e.g., sarah@gmail.com, coach@oakridge.edu"
                     autoCapitalize="none"
                   />
+                  <Text style={styles.label}>Invite people by SMS / phone (comma-separated)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={editPhonesText}
+                    onChangeText={setEditPhonesText}
+                    placeholder="e.g., (313) 555-0199, (248) 555-0123"
+                  />
                   <Text style={styles.label}>Personal note (optional)</Text>
                   <TextInput
                     style={styles.input}
@@ -593,19 +637,28 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     maxLength={200}
                   />
                   <Pressable
-                    style={[styles.primaryBtn, (!editEmailsText.trim() || sendingInvites) && { opacity: 0.6 }]}
-                    disabled={!editEmailsText.trim() || sendingInvites}
+                    style={[
+                      styles.primaryBtn,
+                      ((!editEmailsText.trim() && !editPhonesText.trim()) || sendingInvites) && { opacity: 0.6 },
+                    ]}
+                    disabled={(!editEmailsText.trim() && !editPhonesText.trim()) || sendingInvites}
                     onPress={async () => {
-                      const sent = await sendInvitesForToken(editingPlaybook.token, editEmailsText, editNoteText);
+                      const sent = await sendInvitesForToken(
+                        editingPlaybook.token,
+                        editEmailsText,
+                        editPhonesText,
+                        editNoteText
+                      );
                       if (sent) {
                         setEditInviteResult(sent);
                         setEditEmailsText('');
+                        setEditPhonesText('');
                       }
                     }}
                   >
-                    <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
+                    <Ionicons name="send-outline" size={15} color="#FFFFFF" />
                     <Text style={styles.primaryBtnText}>
-                      {sendingInvites ? 'Sending...' : 'Send Email Invites'}
+                      {sendingInvites ? 'Sending...' : 'Send Email / SMS Invites'}
                     </Text>
                   </Pressable>
                 </View>
@@ -613,20 +666,40 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
 
               {editInviteResult && (
                 <View style={[styles.guideBox, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.sage }}>
-                    {editInviteResult.deliveryMode === 'email_sent'
-                      ? `Sent invites to ${editInviteResult.invited.join(', ')}`
-                      : `Ready to email ${editInviteResult.invited.join(', ')}`}
-                  </Text>
-                  {editInviteResult.deliveryMode === 'mailto_fallback' && editInviteResult.mailtoUrl ? (
-                    <Pressable
-                      style={[styles.primaryBtn, { alignSelf: 'flex-start', marginTop: 4 }]}
-                      onPress={() => Linking.openURL(editInviteResult.mailtoUrl)}
-                    >
-                      <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
-                      <Text style={styles.primaryBtnText}>Open Email App to Send</Text>
-                    </Pressable>
-                  ) : null}
+                  {editInviteResult.invited.length > 0 && (
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.sage }}>
+                      {editInviteResult.deliveryMode === 'email_sent'
+                        ? `Sent email invites to ${editInviteResult.invited.join(', ')}`
+                        : `Ready to email ${editInviteResult.invited.join(', ')}`}
+                    </Text>
+                  )}
+                  {editInviteResult.invitedPhones && editInviteResult.invitedPhones.length > 0 && (
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.sage }}>
+                      {editInviteResult.smsDeliveryMode === 'sms_sent'
+                        ? `Sent SMS invites to ${editInviteResult.invitedPhones.join(', ')}`
+                        : `Ready to text ${editInviteResult.invitedPhones.join(', ')}`}
+                    </Text>
+                  )}
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                    {editInviteResult.deliveryMode === 'mailto_fallback' && editInviteResult.mailtoUrl ? (
+                      <Pressable
+                        style={styles.primaryBtn}
+                        onPress={() => Linking.openURL(editInviteResult.mailtoUrl)}
+                      >
+                        <Ionicons name="mail-outline" size={15} color="#FFFFFF" />
+                        <Text style={styles.primaryBtnText}>Open Email App</Text>
+                      </Pressable>
+                    ) : null}
+                    {editInviteResult.smsDeliveryMode === 'sms_fallback' && editInviteResult.smsUrl ? (
+                      <Pressable
+                        style={styles.primaryBtn}
+                        onPress={() => Linking.openURL(editInviteResult.smsUrl)}
+                      >
+                        <Ionicons name="chatbubble-outline" size={15} color="#FFFFFF" />
+                        <Text style={styles.primaryBtnText}>Open Messages (SMS)</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                 </View>
               )}
             </ScrollView>
@@ -843,7 +916,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
               </View>
 
               {createScopedLink && (
-                <View style={{ gap: 5 }}>
+                <View style={{ gap: 6 }}>
                   <Text style={styles.label}>Invite people by email now (optional, comma-separated)</Text>
                   <TextInput
                     style={styles.input}
@@ -851,6 +924,13 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     onChangeText={setInviteEmailsText}
                     placeholder="e.g., sarah@gmail.com, mike@yahoo.com"
                     autoCapitalize="none"
+                  />
+                  <Text style={styles.label}>Invite people by SMS / phone now (optional)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={invitePhonesText}
+                    onChangeText={setInvitePhonesText}
+                    placeholder="e.g., (313) 555-0199, (248) 555-0123"
                   />
                 </View>
               )}

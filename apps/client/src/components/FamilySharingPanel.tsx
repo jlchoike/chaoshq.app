@@ -78,6 +78,11 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
   const [householdInfo, setHouseholdInfo] = useState<HouseholdInfo | null>(null);
   const [magicLinks, setMagicLinks] = useState<MagicLinkItem[]>([]);
   const [sharedGroups, setSharedGroups] = useState<SharedGroupItem[]>([]);
+  const [channels, setChannels] = useState<{
+    push: { configured: boolean; mode: string };
+    email: { configured: boolean; mode: string };
+    sms: { configured: boolean; mode: string };
+  } | null>(null);
   const [busyGroupAction, setBusyGroupAction] = useState<string | null>(null);
   const [linkLabel, setLinkLabel] = useState('Grandma & Carpool');
   const [linkPerm, setLinkPerm] = useState<MagicLinkItem['permission']>('claim_logistics');
@@ -86,6 +91,19 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
   useEffect(() => {
     setPushStatus(getPushNotificationStatus(isIOSNotInstalled));
   }, [isIOSNotInstalled]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/v1/notifications/channels')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => {
+        if (!cancelled && body) setChannels(body);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -147,7 +165,7 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
       const res = await enableHeadsUpAlerts(idToken);
       setPushStatus(res.status);
       if (res.status === 'granted') {
-        onToast('Heads-Up phone alerts are on!');
+        onToast(res.subscribed ? 'Heads-Up server push alerts are live!' : 'Heads-Up phone alerts are on!');
       } else if (res.status === 'denied') {
         onToast('Alerts are blocked in your browser settings.');
       } else {
@@ -159,8 +177,15 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
   };
 
   const handleTestPush = async () => {
-    const ok = await sendTestHeadsUpNotification();
-    onToast(ok ? 'Sent a test Heads-Up alert!' : 'Could not show a test alert right now.');
+    const idToken = user ? await user.getIdToken() : undefined;
+    const outcome = await sendTestHeadsUpNotification(idToken);
+    if (outcome === 'server_push') {
+      onToast('Sent a real server Web Push alert to this device!');
+    } else if (outcome === 'local') {
+      onToast('Sent a test Heads-Up alert!');
+    } else {
+      onToast('Could not show a test alert right now.');
+    }
   };
 
   const handleCopyInvite = async () => {
@@ -329,8 +354,27 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
         <Text style={styles.desc}>
           {pushStatus === 'needs_ios_install'
             ? 'On iPhone/iPad, add ChaosHQ to your Home Screen first so Safari unlocks Heads-Up push alerts.'
-            : 'Get gentle Heads-Up notices for waiting Inbox updates and open helper spots — always silent during Do Not Disturb.'}
+            : 'Get gentle Heads-Up notices for waiting Inbox updates, neighbor claims, and open helper spots — always silent during Do Not Disturb.'}
         </Text>
+        {channels && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+            <View style={[styles.statusPill, channels.push.configured ? styles.statusGreen : styles.statusNeutral]}>
+              <Text style={[styles.statusText, channels.push.configured && { color: COLORS.sage }]}>
+                Push: {channels.push.configured ? 'Live (Web Push)' : 'Device Local'}
+              </Text>
+            </View>
+            <View style={[styles.statusPill, channels.email.configured ? styles.statusGreen : styles.statusNeutral]}>
+              <Text style={[styles.statusText, channels.email.configured && { color: COLORS.sage }]}>
+                Email: {channels.email.configured ? 'Direct (Resend)' : 'Email App'}
+              </Text>
+            </View>
+            <View style={[styles.statusPill, channels.sms.configured ? styles.statusGreen : styles.statusNeutral]}>
+              <Text style={[styles.statusText, channels.sms.configured && { color: COLORS.sage }]}>
+                SMS: {channels.sms.configured ? 'Direct (Twilio)' : 'Messages App'}
+              </Text>
+            </View>
+          </View>
+        )}
         <View style={styles.btnRow}>
           {pushStatus === 'granted' ? (
             <Pressable style={styles.secondaryBtn} onPress={handleTestPush}>

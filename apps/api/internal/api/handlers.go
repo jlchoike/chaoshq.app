@@ -14,6 +14,7 @@ import (
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/intake"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/invites"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/models"
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/notifications"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/reminders"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/store"
 	synceng "github.com/jlchoike/chaoshq.app/apps/api/internal/sync"
@@ -29,6 +30,8 @@ type Server struct {
 	SyncEngine         synceng.Engine
 	Vision             intake.VisionConfig
 	EmailSender        invites.Sender
+	SMSSender          notifications.SMSSender
+	PushSender         notifications.PushSender
 	InboundEmailSecret string
 	Timezone           string
 	DistDir            string
@@ -55,7 +58,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/reminders/preferences", s.handleGetReminderPrefs)
 	mux.HandleFunc("PUT /v1/reminders/preferences", s.handlePutReminderPrefs)
 	mux.HandleFunc("GET /v1/reminders/pending", s.handleRemindersPending)
+	mux.HandleFunc("GET /v1/reminders/vapid-public-key", s.handleGetVapidPublicKey)
 	mux.HandleFunc("POST /v1/reminders/push-subscription", s.handleSavePushSubscription)
+	mux.HandleFunc("POST /v1/reminders/push-test", s.handlePushTest)
+	mux.HandleFunc("GET /v1/notifications/channels", s.handleNotificationChannels)
 	mux.HandleFunc("GET /v1/household", s.handleGetHousehold)
 	mux.HandleFunc("POST /v1/household/join", s.handleJoinHousehold)
 	mux.HandleFunc("GET /v1/magic-links", s.handleListMagicLinks)
@@ -429,6 +435,12 @@ func (s *Server) handleInternalTick(w http.ResponseWriter, r *http.Request) {
 			created, err := s.Store.CreateNudgeIfNotExists(ctx, n)
 			if err == nil && created {
 				createdNudges++
+				s.sendPushBestEffort(ctx, prefs.OwnerID, notifications.PushPayload{
+					Title:      n.Title,
+					Body:       n.Detail,
+					TargetMode: n.TargetMode,
+					TargetDate: n.TargetDate,
+				})
 			}
 		}
 	}

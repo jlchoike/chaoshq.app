@@ -31,7 +31,18 @@ export async function enableHeadsUpAlerts(idToken?: string): Promise<{
     const reg = await navigator.serviceWorker?.ready;
     if (reg && 'pushManager' in reg) {
       let sub = await reg.pushManager.getSubscription();
-      const vapidKey = process.env.EXPO_PUBLIC_VAPID_PUBLIC_KEY || '';
+      let vapidKey = process.env.EXPO_PUBLIC_VAPID_PUBLIC_KEY || '';
+      if (!vapidKey) {
+        try {
+          const vkRes = await fetch('/v1/reminders/vapid-public-key');
+          if (vkRes.ok) {
+            const vkBody = (await vkRes.json()) as { publicKey?: string };
+            vapidKey = vkBody.publicKey || '';
+          }
+        } catch {
+          // ignore network errors
+        }
+      }
       if (!sub && vapidKey) {
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
@@ -64,14 +75,31 @@ export async function enableHeadsUpAlerts(idToken?: string): Promise<{
 }
 
 /**
- * Sends a local test Heads-Up notification via the active Service Worker so
- * parents can immediately verify notifications and deep-linking work on their device.
+ * Sends a real server-originated Web Push test when subscribed + signed in,
+ * falling back to a device-local Service Worker notification otherwise.
  */
-export async function sendTestHeadsUpNotification(): Promise<boolean> {
+export async function sendTestHeadsUpNotification(idToken?: string): Promise<'server_push' | 'local' | false> {
   if (Platform.OS !== 'web' || typeof window === 'undefined' || !('Notification' in window)) {
     return false;
   }
   if (Notification.permission !== 'granted') return false;
+
+  if (idToken) {
+    try {
+      const res = await fetch('/v1/reminders/push-test', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (res.ok) {
+        const body = (await res.json()) as { ok?: boolean; deliveryMode?: string };
+        if (body.ok && body.deliveryMode === 'web_push_sent') {
+          return 'server_push';
+        }
+      }
+    } catch {
+      // fall through to local notification
+    }
+  }
 
   try {
     const reg = await navigator.serviceWorker?.ready;
@@ -82,13 +110,13 @@ export async function sendTestHeadsUpNotification(): Promise<boolean> {
         badge: '/icon-192.png',
         data: { targetMode: 'triage', targetDate: '' },
       });
-      return true;
+      return 'local';
     }
     new Notification('ChaosHQ Heads-Up', {
       body: 'Alerts are on! You will only hear from us when something needs your attention.',
       icon: '/icon-192.png',
     });
-    return true;
+    return 'local';
   } catch {
     return false;
   }

@@ -13,6 +13,7 @@ import (
 	"firebase.google.com/go/v4/auth"
 
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/models"
+	"github.com/jlchoike/chaoshq.app/apps/api/internal/notifications"
 	"github.com/jlchoike/chaoshq.app/apps/api/internal/store"
 	synceng "github.com/jlchoike/chaoshq.app/apps/api/internal/sync"
 )
@@ -202,6 +203,17 @@ func (f *fakeStore) SavePushSubscription(_ context.Context, sub models.PushSubsc
 	}
 	f.pushSubs[sub.OwnerID] = sub
 	return f.err
+}
+
+func (f *fakeStore) GetPushSubscription(_ context.Context, ownerID string) (models.PushSubscriptionRecord, error) {
+	if f.pushSubs == nil {
+		return models.PushSubscriptionRecord{}, errors.New("not found")
+	}
+	sub, ok := f.pushSubs[ownerID]
+	if !ok {
+		return models.PushSubscriptionRecord{}, errors.New("not found")
+	}
+	return sub, nil
 }
 
 func (f *fakeStore) CreateEvent(_ context.Context, ev models.HouseholdEvent) (string, error) {
@@ -835,5 +847,86 @@ func TestSendPlaybookInvitesMailtoFallbackAndDirectEmail(t *testing.T) {
 	srv.Routes().ServeHTTP(rec3, req3)
 	if rec3.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for unauthorized invite, got %d", rec3.Code)
+	}
+}
+
+type fakeSMSSender struct {
+	sentTo []string
+}
+
+func (f *fakeSMSSender) SendSMS(_ context.Context, to, _ string) error {
+	f.sentTo = append(f.sentTo, to)
+	return nil
+}
+
+type fakePushSender struct {
+	pubKey string
+	sent   []notifications.PushPayload
+}
+
+func (f *fakePushSender) PublicKey() string { return f.pubKey }
+func (f *fakePushSender) SendPush(_ context.Context, _ models.PushSubscriptionRecord, p notifications.PushPayload) error {
+	f.sent = append(f.sent, p)
+	return nil
+}
+
+func TestSMSInvitesVapidPushAndChannelStatus(t *testing.T) {
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	st := &fakeStore{
+		magicLinks: map[string]models.MagicLink{
+			"tok-carpool": {
+				Token:      "tok-carpool",
+				OwnerID:    "org-1",
+				Label:      "Oak Ridge Carpool",
+				Permission: "propose_changes",
+				GroupTag:   "oak-ridge-carpool",
+				ExpiresAt:  "2027-01-30T00:00:00Z",
+			},
+		},
+		pushSubs: map[string]models.PushSubscriptionRecord{
+			"org-1": {OwnerID: "org-1", Endpoint: "https://fcm.googleapis.com/fcm/send/xyz", P256dh: "p1", Auth: "a1"},
+		},
+	}
+	sms := &fakeSMSSender{}
+	push := &fakePushSender{pubKey: "BTestVapidPubKey"}
+	srv := newTestServer(fakeVerifier{uid: "org-1"}, st, now)
+	srv.SMSSender = sms
+	srv.PushSender = push
+
+	// 1. Send SMS invite via Twilio adapter
+	req := httptest.NewRequest(http.MethodPost, "/v1/share/tok-carpool/invites", bytes.NewBufferString(`{"phones":["(313) 555-0199"],"organizerName":"Jamie"}`))
+	req.Header.Set("Authorization", "Bearer good")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sms invite status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(sms.sentTo) != 1 || sms.sentTo[0] != "+13135550199" {
+		t.Fatalf("expected SMS sent to +13135550199, got %v", sms.sentTo)
+	}
+
+	// 2. GET /v1/reminders/vapid-public-key returns configured key
+	vReq := httptest.NewRequest(http.MethodGet, "/v1/reminders/vapid-public-key", nil)
+	vRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(vRec, vReq)
+	if vRec.Code != http.StatusOK || !bytes.Contains(vRec.Body.Bytes(), []byte("BTestVapidPubKey")) {
+		t.Fatalf("unexpected vapid response: %d %s", vRec.Code, vRec.Body.String())
+	}
+
+	// 3. POST /v1/reminders/push-test dispatches via PushSender
+	pReq := httptest.NewRequest(http.MethodPost, "/v1/reminders/push-test", nil)
+	pReq.Header.Set("Authorization", "Bearer good")
+	pRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(pRec, pReq)
+	if pRec.Code != http.StatusOK || len(push.sent) != 1 {
+		t.Fatalf("push-test failed: code=%d sent=%d body=%s", pRec.Code, len(push.sent), pRec.Body.String())
+	}
+
+	// 4. GET /v1/notifications/channels reports live status of push, email, and sms
+	cReq := httptest.NewRequest(http.MethodGet, "/v1/notifications/channels", nil)
+	cRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(cRec, cReq)
+	if cRec.Code != http.StatusOK || !bytes.Contains(cRec.Body.Bytes(), []byte("web_push_vapid")) || !bytes.Contains(cRec.Body.Bytes(), []byte("twilio_direct")) {
+		t.Fatalf("unexpected channels response: %d %s", cRec.Code, cRec.Body.String())
 	}
 }

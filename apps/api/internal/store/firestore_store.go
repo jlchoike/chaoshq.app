@@ -60,6 +60,7 @@ type HouseholdStore interface {
 
 	// Web Push Subscriptions
 	SavePushSubscription(ctx context.Context, sub models.PushSubscriptionRecord) error
+	GetPushSubscription(ctx context.Context, ownerID string) (models.PushSubscriptionRecord, error)
 }
 
 type FirestoreStore struct {
@@ -753,17 +754,31 @@ func (s *FirestoreStore) RecordSharedGroupInvites(
 			UpdatedAt: nowISO,
 		}
 	}
-	existing := make(map[string]int, len(g.InvitedEmails))
+	existingEmail := make(map[string]int, len(g.InvitedEmails))
 	for i, inv := range g.InvitedEmails {
-		existing[strings.ToLower(inv.Email)] = i
+		existingEmail[strings.ToLower(inv.Email)] = i
+	}
+	existingPhone := make(map[string]int, len(g.InvitedPhones))
+	for i, inv := range g.InvitedPhones {
+		existingPhone[inv.Phone] = i
 	}
 	for _, rec := range records {
-		key := strings.ToLower(rec.Email)
-		if idx, ok := existing[key]; ok {
-			g.InvitedEmails[idx] = rec
-		} else {
-			existing[key] = len(g.InvitedEmails)
-			g.InvitedEmails = append(g.InvitedEmails, rec)
+		if rec.Email != "" {
+			key := strings.ToLower(rec.Email)
+			if idx, ok := existingEmail[key]; ok {
+				g.InvitedEmails[idx] = rec
+			} else {
+				existingEmail[key] = len(g.InvitedEmails)
+				g.InvitedEmails = append(g.InvitedEmails, rec)
+			}
+		}
+		if rec.Phone != "" {
+			if idx, ok := existingPhone[rec.Phone]; ok {
+				g.InvitedPhones[idx] = rec
+			} else {
+				existingPhone[rec.Phone] = len(g.InvitedPhones)
+				g.InvitedPhones = append(g.InvitedPhones, rec)
+			}
 		}
 	}
 	g.UpdatedAt = nowISO
@@ -771,4 +786,19 @@ func (s *FirestoreStore) RecordSharedGroupInvites(
 		return models.SharedGroup{}, err
 	}
 	return g, nil
+}
+
+func (s *FirestoreStore) GetPushSubscription(ctx context.Context, ownerID string) (models.PushSubscriptionRecord, error) {
+	if s.client == nil {
+		return models.PushSubscriptionRecord{}, errors.New("firestore client is nil")
+	}
+	doc, err := s.client.Collection("push_subscriptions").Doc(ownerID).Get(ctx)
+	if err != nil {
+		return models.PushSubscriptionRecord{}, err
+	}
+	var sub models.PushSubscriptionRecord
+	if err := doc.DataTo(&sub); err != nil {
+		return models.PushSubscriptionRecord{}, err
+	}
+	return sub, nil
 }
