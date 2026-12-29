@@ -6,6 +6,7 @@ import {
   dismissQuickStart,
   dismissScreenTip,
   getScreenGuide,
+  getScreenMicroHint,
   getSharedLinkGuide,
   getWelcomeSteps,
   previousWelcomeStep,
@@ -19,18 +20,22 @@ import {
 import type { NavTab } from '../types';
 
 describe('guideEngine', () => {
-  it('new users start with Welcome Tour open and screen tips + quick start hidden until tour closes', () => {
+  it('new users land directly on the live schedule with no blocking welcome modal', () => {
     const state = createInitialGuideState();
-    expect(state.welcomeOpen).toBe(true);
+    expect(state.welcomeOpen).toBe(false);
     expect(state.welcomeStep).toBe(0);
     expect(WELCOME_STEPS.length).toBe(6);
-    expect(shouldShowScreenTip(state, 'day')).toBe(false);
-    expect(shouldShowQuickStart(state, 'day')).toBe(false);
+    expect(shouldShowScreenTip(state, 'day')).toBe(true);
+    expect(shouldShowQuickStart(state, 'day', { isSignedIn: false, eventCount: 8 })).toBe(false);
+    expect(shouldShowQuickStart(state, 'day', { isSignedIn: true, eventCount: 0 })).toBe(true);
+    expect(shouldShowQuickStart(state, 'day', { isSignedIn: true, eventCount: 2 })).toBe(false);
     expect(shouldShowPlaybookGuide(state)).toBe(true);
   });
 
-  it('advancing through all welcome steps completes the tour and reveals screen tips & quick start', () => {
-    let state = createInitialGuideState();
+  it('replaying guides opens the Welcome Tour and advancing through all steps completes it', () => {
+    let state = replayAllGuides();
+    expect(state.welcomeOpen).toBe(true);
+    expect(shouldShowScreenTip(state, 'day')).toBe(false);
     for (let i = 0; i < WELCOME_STEPS.length - 1; i++) {
       state = advanceWelcomeStep(state);
       expect(state.welcomeOpen).toBe(true);
@@ -45,7 +50,7 @@ describe('guideEngine', () => {
   });
 
   it('previousWelcomeStep clamps at 0', () => {
-    const state = createInitialGuideState();
+    const state = replayAllGuides();
     expect(previousWelcomeStep(state).welcomeStep).toBe(0);
     const step1 = advanceWelcomeStep(state);
     expect(previousWelcomeStep(step1).welcomeStep).toBe(0);
@@ -53,9 +58,6 @@ describe('guideEngine', () => {
 
   it('dismissing screen tips, quick start, or playbook guide persists independently and replayAllGuides restores all', () => {
     let state = createInitialGuideState();
-    for (let i = 0; i < WELCOME_STEPS.length; i++) {
-      state = advanceWelcomeStep(state);
-    }
     state = dismissScreenTip(state, 'day');
     state = dismissQuickStart(state);
     state = dismissPlaybookGuide(state);
@@ -70,6 +72,14 @@ describe('guideEngine', () => {
     expect(replayed.quickStartDismissed).toBe(false);
     expect(replayed.playbookGuideDismissed).toBe(false);
     expect(replayed.dismissedTabs.day).toBe(false);
+  });
+
+  it('every navigation tab has a contextual micro-hint for progressive discovery', () => {
+    const tabs: NavTab[] = ['day', 'week', 'month', 'triage', 'paper', 'reminders'];
+    for (const tab of tabs) {
+      expect(getScreenMicroHint(tab, 'preview').text.length).toBeGreaterThan(10);
+      expect(getScreenMicroHint(tab, 'signed_in').text.length).toBeGreaterThan(10);
+    }
   });
 
   it('every navigation tab has a contextual screen guide with interaction tips', () => {

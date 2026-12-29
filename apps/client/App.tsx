@@ -27,7 +27,6 @@ import { InstallAppModal } from './src/components/InstallAppModal';
 import { OfflineBanner } from './src/components/OfflineBanner';
 import { QuickScanFab } from './src/components/QuickScanFab';
 import { PlaybookModal } from './src/components/PlaybookModal';
-import { PreviewModeOverlay } from './src/components/PreviewModeOverlay';
 import { QuickStartOverlay } from './src/components/QuickStartOverlay';
 import { BrandLogo } from './src/components/BrandLogo';
 import {
@@ -427,13 +426,36 @@ function AuthenticatedApp() {
 
         {household.authReady && !household.user && (
           <View style={styles.previewBanner} nativeID="preview-banner">
-            <Text style={styles.previewText}>
-              <Text style={{ fontWeight: '700' }}>Preview Mode</Text> — Look around Today, Inbox, and the Fridge Sheet. Sign in with Google whenever you're ready to save your family's plans.
-            </Text>
+            <View style={{ flex: 1, minWidth: 220, gap: 6 }}>
+              <Text style={styles.previewText}>
+                <Text style={{ fontWeight: '700' }}>Sample Week</Text> — Try tapping any amber spot to claim it, or explore a quick start below.
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                <Pressable style={styles.discoverPill} onPress={() => openPlaybooks()}>
+                  <Ionicons name="sparkles-outline" size={12} color={COLORS.primary} />
+                  <Text style={styles.discoverPillText}>Use a Template</Text>
+                </Pressable>
+                <Pressable style={styles.discoverPill} onPress={() => setActiveTab('triage')}>
+                  <Ionicons name="camera-outline" size={12} color={COLORS.primary} />
+                  <Text style={styles.discoverPillText}>Scan Flyer</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.discoverPill}
+                  onPress={() => {
+                    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                      window.location.href = '/share/demo';
+                    }
+                  }}
+                >
+                  <Ionicons name="link-outline" size={12} color={COLORS.sage} />
+                  <Text style={[styles.discoverPillText, { color: COLORS.sage }]}>Preview Shared Link</Text>
+                </Pressable>
+              </View>
+            </View>
             {embedded ? (
               <Pressable style={styles.primaryBtn} onPress={openStandalone}>
                 <Ionicons name="open-outline" size={14} color="#FFFFFF" />
-                <Text style={styles.primaryBtnText}>Open in Browser to Sign In</Text>
+                <Text style={styles.primaryBtnText}>Open to Sign In</Text>
               </Pressable>
             ) : (
               <Pressable style={styles.primaryBtn} onPress={household.signIn}>
@@ -444,27 +466,9 @@ function AuthenticatedApp() {
           </View>
         )}
 
-        {household.authReady && household.user && household.events.length === 0 && household.triageDiffs.length === 0 && (
-          <View style={styles.previewBanner} nativeID="preview-banner">
-            <Text style={styles.previewText}>
-              <Text style={{ fontWeight: '700' }}>Welcome, {household.user.displayName?.split(' ')[0] || 'there'}!</Text> Your family calendar is clear and ready for real plans. Start a Playbook or pull in Google Calendar from your Inbox.
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              <Pressable style={styles.primaryBtn} onPress={() => openPlaybooks()}>
-                <Ionicons name="sparkles-outline" size={14} color="#FFFFFF" />
-                <Text style={styles.primaryBtnText}>Start a Playbook</Text>
-              </Pressable>
-              <Pressable style={styles.secondaryBtn} onPress={() => setActiveTab('triage')}>
-                <Ionicons name="mail-unread-outline" size={14} color={COLORS.inkPrimary} />
-                <Text style={styles.secondaryBtnText}>Open Inbox</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
-
         <OfflineBanner />
 
-        {Platform.OS === 'web' && (
+        {Platform.OS === 'web' && Boolean(household.user) && (
           <InstallAppBanner
             visible={!installBannerDismissed && !guideState.welcomeOpen && installMode !== 'installed'}
             mode={installMode}
@@ -480,7 +484,10 @@ function AuthenticatedApp() {
         )}
 
         <QuickStartOverlay
-          visible={shouldShowQuickStart(guideState, activeTab)}
+          visible={shouldShowQuickStart(guideState, activeTab, {
+            isSignedIn: Boolean(household.user),
+            eventCount: household.events.length,
+          })}
           isSignedIn={Boolean(household.user)}
           installMode={installMode}
           onOpenPlaybooks={() => openPlaybooks()}
@@ -515,9 +522,15 @@ function AuthenticatedApp() {
             tasks={household.tasks}
             onCreateEvent={household.createEvent}
             onDeleteEvent={household.deleteEvent}
-            onToggleChip={household.toggleChip}
+            onToggleChip={(event, chipId) => {
+              setGuideState((cur) => dismissScreenTip(cur, 'day'));
+              return household.toggleChip(event, chipId);
+            }}
             onAddChip={household.addChip}
-            onToggleRider={household.toggleRider}
+            onToggleRider={(event, riderName) => {
+              setGuideState((cur) => dismissScreenTip(cur, 'day'));
+              return household.toggleRider(event, riderName);
+            }}
             onCreateTask={household.createTask}
             onToggleTask={household.toggleTask}
             onDeleteTask={household.deleteTask}
@@ -653,15 +666,6 @@ function AuthenticatedApp() {
         onDismiss={() => setQuickStartModalOpen(false)}
       />
 
-      <PreviewModeOverlay
-        visible={household.authReady && !household.user && !guideState.welcomeOpen}
-        isDesktop={isDesktop}
-        embedded={embedded}
-        onSignIn={household.signIn}
-        onOpenStandalone={openStandalone}
-        onStartTour={handleReplayGuides}
-      />
-
       {!isDesktop && (
         <View style={styles.mobileNav} nativeID="mobile-nav">
           {navItems.map((item) => {
@@ -751,8 +755,10 @@ const styles = StyleSheet.create({
   secondaryBtnText: { color: COLORS.inkPrimary, fontSize: 13, fontWeight: '600' },
   triageBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.triage, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   mainContainer: { width: '100%', maxWidth: 1152, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 20, paddingBottom: 36, gap: 16 },
-  previewBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.surfaceLow, borderWidth: 1, borderColor: COLORS.borderStrong, borderRadius: 16, padding: 14 },
-  previewText: { flex: 1, minWidth: 220, fontSize: 13, color: COLORS.inkPrimary, lineHeight: 19 },
+  previewBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.surfaceLow, borderWidth: 1, borderColor: COLORS.borderStrong, borderRadius: 16, padding: 12 },
+  previewText: { fontSize: 13, color: COLORS.inkPrimary, lineHeight: 18 },
+  discoverPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderStrong, borderRadius: 9999, paddingHorizontal: 9, paddingVertical: 4 },
+  discoverPillText: { fontSize: 11.5, fontWeight: '700', color: COLORS.primary },
   alertBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.triageBg, borderWidth: 1, borderColor: COLORS.triageBorder, borderRadius: 16, padding: 14 },
   alertText: { flex: 1, minWidth: 220, fontSize: 13, color: '#7C2D12' },
   mobileNav: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.97)', borderTopWidth: 1, borderTopColor: COLORS.borderSubtle, paddingVertical: 6 },

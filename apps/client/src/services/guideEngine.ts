@@ -389,11 +389,62 @@ export function getSharedLinkGuide(
   };
 }
 
-const GUIDE_STORAGE_KEY = 'chaoshq_guide_v2';
+const GUIDE_STORAGE_KEY = 'chaoshq_guide_v3';
+
+export interface ScreenMicroHint {
+  icon: string;
+  text: string;
+}
+
+/**
+ * Concise 1-line contextual whisper hint shown inline on each tab.
+ * Designed to teach by doing without pushing the core schedule below the fold.
+ */
+export function getScreenMicroHint(tab: NavTab, mode: GuideMode): ScreenMicroHint {
+  if (tab === 'day') {
+    return mode === 'preview'
+      ? {
+          icon: 'hand-left-outline',
+          text: 'Tip: Tap any amber spot to claim it, or tap a rider’s name to toggle AM/PM.',
+        }
+      : {
+          icon: 'hand-left-outline',
+          text: 'Tip: Tap any open amber spot to claim it, or tap a kid’s name on a carpool run to toggle riders.',
+        };
+  }
+  if (tab === 'week') {
+    return {
+      icon: 'alert-circle-outline',
+      text: 'Amber badges show plans that still need a driver, pickup, or snack — tap any day to assign.',
+    };
+  }
+  if (tab === 'month') {
+    return {
+      icon: 'calendar-outline',
+      text: 'Tap any date to jump straight into that day’s full schedule and Don’t Forget list.',
+    };
+  }
+  if (tab === 'triage') {
+    return {
+      icon: 'shield-checkmark-outline',
+      text: 'Nothing touches your calendar until you tap Add or Update — snap a flyer or pull Google Calendar below.',
+    };
+  }
+  if (tab === 'paper') {
+    return {
+      icon: 'print-outline',
+      text: 'Print 7 days for the fridge, jot changes by hand, then snap a photo back into your Inbox.',
+    };
+  }
+  return {
+    icon: 'notifications-outline',
+    text: 'Turn on Web Push alerts, manage Magic Links, or promote a carpool Co-Organizer below.',
+  };
+}
 
 export function createInitialGuideState(): GuideState {
   return {
-    welcomeOpen: true,
+    welcomeOpen: false,
     welcomeStep: 0,
     welcomeCompleted: false,
     quickStartDismissed: false,
@@ -460,15 +511,28 @@ export function dismissPlaybookGuide(state: GuideState): GuideState {
 }
 
 export function replayAllGuides(): GuideState {
-  return createInitialGuideState();
+  return {
+    ...createInitialGuideState(),
+    welcomeOpen: true,
+  };
 }
 
 export function shouldShowScreenTip(state: GuideState, tab: NavTab): boolean {
   return !state.welcomeOpen && !state.dismissedTabs[tab];
 }
 
-export function shouldShowQuickStart(state: GuideState, tab: NavTab): boolean {
-  return !state.welcomeOpen && !state.quickStartDismissed && (tab === 'day' || tab === 'week' || tab === 'month');
+export function shouldShowQuickStart(
+  state: GuideState,
+  tab: NavTab,
+  context?: { isSignedIn: boolean; eventCount: number }
+): boolean {
+  if (state.welcomeOpen || state.quickStartDismissed) return false;
+  if (tab !== 'day' && tab !== 'week' && tab !== 'month') return false;
+  if (context) {
+    // Only expand the full inline Quick Start card automatically when signed in on an empty board.
+    return context.isSignedIn && context.eventCount === 0;
+  }
+  return true;
 }
 
 export function shouldShowPlaybookGuide(state: GuideState): boolean {
@@ -483,7 +547,7 @@ export function loadPersistedGuideState(): GuideState {
     if (!raw) return initial;
     const parsed = JSON.parse(raw) as Partial<GuideState>;
     return {
-      welcomeOpen: parsed.welcomeCompleted ? false : Boolean(parsed.welcomeOpen ?? true),
+      welcomeOpen: false,
       welcomeStep: 0,
       welcomeCompleted: Boolean(parsed.welcomeCompleted),
       quickStartDismissed: Boolean(parsed.quickStartDismissed),
