@@ -44,9 +44,61 @@ export function useHousehold(
 
   const sample = useMemo(() => buildSampleData('preview'), []);
   const [events, setEvents] = useState<HouseholdEvent[]>(sample.events);
+  const [followedEvents, setFollowedEvents] = useState<HouseholdEvent[]>([]);
   const [tasks, setTasks] = useState<HouseholdTask[]>(sample.tasks);
   const [triageDiffs, setTriageDiffs] = useState<TriageDiff[]>(sample.triageDiffs);
   const [reminderPrefs, setReminderPrefs] = useState<ReminderPreferences>(sample.reminderPrefs);
+
+  const loadFollowedEvents = async (u: User) => {
+    try {
+      const idToken = await u.getIdToken();
+      const res = await fetch('/v1/shared-groups/events', {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (!res.ok) return;
+      const body = (await res.json()) as {
+        events?: {
+          id: string;
+          title: string;
+          date: string;
+          startTime: string;
+          endTime: string;
+          location: string;
+          category: HouseholdEvent['category'];
+          groupTag?: string;
+          logisticsChips?: LogisticsChip[];
+          riders?: HouseholdEvent['riders'];
+          shareToken: string;
+          groupLabel: string;
+          canManage: boolean;
+        }[];
+      };
+      const mapped: HouseholdEvent[] = (body.events || []).map((item) => ({
+        id: item.id,
+        ownerId: 'shared',
+        title: item.title,
+        date: item.date,
+        startTime: item.startTime,
+        endTime: item.endTime,
+        location: item.location || '',
+        category: item.category || 'school',
+        visibility: 'family_shared',
+        source: 'manual',
+        logisticsChips: item.logisticsChips || [],
+        riders: item.riders || [],
+        notes: '',
+        groupTag: item.groupTag,
+        sharedToken: item.shareToken,
+        sharedGroupLabel: item.groupLabel,
+        canManageShared: item.canManage,
+        createdAt: '',
+        updatedAt: '',
+      }));
+      setFollowedEvents(mapped);
+    } catch {
+      // Offline or server unavailable
+    }
+  };
 
   useEffect(() => {
     let unsubData: (() => void) | null = null;
@@ -60,6 +112,7 @@ export function useHousehold(
       if (!currentUser) {
         clearAccessToken();
         setWorkspaceAuthorized(false);
+        setFollowedEvents([]);
         const preview = buildSampleData('preview');
         setEvents(preview.events);
         setTasks(preview.tasks);
@@ -76,6 +129,7 @@ export function useHousehold(
         onTriageDiffs: setTriageDiffs,
         onReminderPrefs: setReminderPrefs,
       });
+      void loadFollowedEvents(currentUser);
     });
 
     return () => {
@@ -83,6 +137,15 @@ export function useHousehold(
       unsubAuth();
     };
   }, []);
+
+  const mergedEvents = useMemo(() => {
+    if (followedEvents.length === 0) return events;
+    const seen = new Set(events.map((e) => e.id));
+    const extras = followedEvents.filter((e) => !seen.has(e.id));
+    return [...events, ...extras].sort((a, b) =>
+      a.date !== b.date ? a.date.localeCompare(b.date) : a.startTime.localeCompare(b.startTime)
+    );
+  }, [events, followedEvents]);
 
   const ensureSignedIn = async (): Promise<User | null> => {
     if (auth.currentUser) return auth.currentUser;
@@ -110,7 +173,7 @@ export function useHousehold(
     workspaceBusy,
     workspaceError,
     pendingMutation,
-    events,
+    events: mergedEvents,
     tasks,
     triageDiffs,
     reminderPrefs,
@@ -279,7 +342,27 @@ export function useHousehold(
     toggleChip: async (event: HouseholdEvent, chipId: string) => {
       const u = await ensureSignedIn();
       if (!u) return;
-      await householdStore.toggleEventChip(event, chipId, u.displayName?.split(' ')[0] || 'Me');
+      const firstName = u.displayName?.split(' ')[0] || 'Me';
+      if (event.sharedToken) {
+        const chip = event.logisticsChips.find((c) => c.id === chipId);
+        if (!chip) return;
+        const res = await fetch(
+          `/v1/share/${encodeURIComponent(event.sharedToken)}/chips/${encodeURIComponent(chipId)}/claim`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ guestName: firstName, unclaim: chip.claimed }),
+          }
+        );
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          onToast(body.error || 'Could not update that shared spot.');
+          return;
+        }
+        await loadFollowedEvents(u);
+        return;
+      }
+      await householdStore.toggleEventChip(event, chipId, firstName);
     },
 
     addChip: async (event: HouseholdEvent, chip: Omit<LogisticsChip, 'id'>) => {
@@ -292,6 +375,25 @@ export function useHousehold(
     toggleRider: async (event: HouseholdEvent, riderName: string) => {
       const u = await ensureSignedIn();
       if (!u) return;
+      if (event.sharedToken) {
+        const rider = (event.riders || []).find((r) => r.name === riderName);
+        if (!rider) return;
+        const res = await fetch(
+          `/v1/share/${encodeURIComponent(event.sharedToken)}/events/${encodeURIComponent(event.id)}/riders`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ riderName: rider.name, riding: !rider.riding }),
+          }
+        );
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          onToast(body.error || 'Could not update rider status.');
+          return;
+        }
+        await loadFollowedEvents(u);
+        return;
+      }
       await householdStore.toggleEventRider(event, riderName);
     },
 

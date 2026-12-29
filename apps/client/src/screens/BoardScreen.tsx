@@ -305,6 +305,13 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                       <View style={styles.catBadge}>
                         <Text style={styles.catBadgeText}>{ev.category}</Text>
                       </View>
+                      {ev.sharedToken && (
+                        <View style={[styles.catBadge, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder, borderWidth: 1 }]}>
+                          <Text style={[styles.catBadgeText, { color: COLORS.sage }]}>
+                            Shared · {ev.sharedGroupLabel || 'Carpool'}
+                          </Text>
+                        </View>
+                      )}
                       {ev.visibility === 'private_busy' && (
                         <View style={styles.privateBadge}>
                           <Ionicons name="eye-off-outline" size={12} color={COLORS.inkSecondary} />
@@ -318,9 +325,11 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                       >
                         <Ionicons name="cloud-upload-outline" size={15} color={COLORS.slate} />
                       </Pressable>
-                      <Pressable style={styles.iconBtn} onPress={() => onDeleteEvent(ev.id)}>
-                        <Ionicons name="trash-outline" size={15} color={COLORS.inkMuted} />
-                      </Pressable>
+                      {!ev.sharedToken && (
+                        <Pressable style={styles.iconBtn} onPress={() => onDeleteEvent(ev.id)}>
+                          <Ionicons name="trash-outline" size={15} color={COLORS.inkMuted} />
+                        </Pressable>
+                      )}
                     </View>
                   </View>
 
@@ -388,10 +397,12 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                         </Text>
                       </Pressable>
                     ))}
-                    <Pressable style={styles.addChipBtn} onPress={() => setChipModalEvent(ev)}>
-                      <Ionicons name="add" size={13} color={COLORS.inkMuted} />
-                      <Text style={styles.addChipText}>Pitch In</Text>
-                    </Pressable>
+                    {!ev.sharedToken && (
+                      <Pressable style={styles.addChipBtn} onPress={() => setChipModalEvent(ev)}>
+                        <Ionicons name="add" size={13} color={COLORS.inkMuted} />
+                        <Text style={styles.addChipText}>Pitch In</Text>
+                      </Pressable>
+                    )}
                   </View>
                 </View>
               ))

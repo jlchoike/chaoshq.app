@@ -211,3 +211,25 @@ sequenceDiagram
     Neighbor->>API: POST /v1/share/{token}/events/{id}/riders (Leo -> Not riding)
     API->>FS: Updates AM run riders (PM run stays independent)
 ```
+
+### 3. Neutral Shared Carpool Group: "Add to My Board" & Co-Organizer Handoff
+
+When another carpool parent also uses ChaosHQ, they can follow the carpool onto their own board and optionally be promoted to **Co-Organizer** (`adminUids`) to extend future weeks or take over ownership without breaking zero-login access for everyone else.
+
+```mermaid
+sequenceDiagram
+    actor Org as Original Organizer
+    actor Sarah as Neighbor Sarah (ChaosHQ User)
+    participant API as Go API (/v1/shared-groups/*)
+    participant FS as Firestore (shared_groups + events)
+
+    Sarah->>API: POST /v1/share/{token}/follow (Firebase JWT)
+    API->>FS: Adds Sarah's uid to shared_groups/{token}.followerUids
+    Sarah->>API: GET /v1/shared-groups/events
+    API-->>Sarah: Projects carpool runs directly onto Sarah's Today/Week board
+
+    Org->>API: POST /v1/shared-groups/{token}/co-organizer {targetUid: Sarah, promote: true}
+    API->>FS: Adds Sarah's uid to shared_groups/{token}.adminUids
+    Sarah->>API: POST /v1/shared-groups/{token}/extend {weeks: 2}
+    API->>FS: Generates next 2 weeks of Mon-Fri carpool runs under groupTag
+```

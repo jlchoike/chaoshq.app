@@ -35,6 +35,9 @@ export interface HouseholdEvent {
   riders?: RiderStatus[];
   notes: string;
   groupTag?: string;
+  sharedToken?: string;
+  sharedGroupLabel?: string;
+  canManageShared?: boolean;
   createdAt: string;
   updatedAt: string;
 }

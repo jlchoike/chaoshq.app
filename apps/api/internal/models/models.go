@@ -154,3 +154,36 @@ type PushSubscriptionRecord struct {
 	UserAgent string `json:"userAgent" firestore:"userAgent"`
 	UpdatedAt string `json:"updatedAt" firestore:"updatedAt"`
 }
+
+// SharedGroupMember represents a signed-in ChaosHQ user participating in a
+// shared carpool/playbook group as organizer, co_organizer, or follower.
+type SharedGroupMember struct {
+	UID      string `json:"uid" firestore:"uid"`
+	Name     string `json:"name" firestore:"name"`
+	Email    string `json:"email" firestore:"email"`
+	Role     string `json:"role" firestore:"role"` // organizer | co_organizer | follower
+	JoinedAt string `json:"joinedAt" firestore:"joinedAt"`
+}
+
+// SharedGroup bridges multiple ChaosHQ households around a shared Magic Link /
+// Playbook without requiring zero-login neighbors to create accounts.
+type SharedGroup struct {
+	Token        string              `json:"token" firestore:"token"`
+	OwnerID      string              `json:"ownerId" firestore:"ownerId"`
+	Label        string              `json:"label" firestore:"label"`
+	GroupTag     string              `json:"groupTag,omitempty" firestore:"groupTag,omitempty"`
+	Permission   string              `json:"permission" firestore:"permission"`
+	AdminUIDs    []string            `json:"adminUids" firestore:"adminUids"`
+	FollowerUIDs []string            `json:"followerUids" firestore:"followerUids"`
+	Members      []SharedGroupMember `json:"members" firestore:"members"`
+	UpdatedAt    string              `json:"updatedAt" firestore:"updatedAt"`
+}
+
+// FollowedSharedEvent decorates SharedEventProjection with routing metadata so
+// a followed carpool appears natively on another ChaosHQ household's board.
+type FollowedSharedEvent struct {
+	SharedEventProjection
+	ShareToken string `json:"shareToken"`
+	GroupLabel string `json:"groupLabel"`
+	CanManage  bool   `json:"canManage"`
+}

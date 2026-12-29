@@ -65,6 +65,12 @@ ChaosHQ intentionally avoids software/PM jargon (`triage`, `diff`, `merge`, `par
 | Shared | `POST /v1/share/{token}/chips/claim-recurring` | Public Token | Claim/unclaim all matching weekday AM/PM runs |
 | Shared | `POST /v1/share/{token}/events/{eventId}/riders` | Public Token | Toggle AM/PM rider (`riding: true/false`) |
 | Shared | `POST /v1/share/{token}/proposals` | Public Token | Submit external update → Private Inbox (`pending`) |
+| Shared | `POST /v1/share/{token}/follow` | Firebase JWT | Follow carpool/playbook onto your own ChaosHQ board |
+| Shared | `DELETE /v1/share/{token}/follow` | Firebase JWT | Unfollow a shared carpool/playbook |
+| Shared | `GET /v1/shared-groups` | Firebase JWT | List groups you organize, co-organize, or follow |
+| Shared | `GET /v1/shared-groups/events` | Firebase JWT | Fetch followed shared-group events for your board |
+| Shared | `POST /v1/shared-groups/{token}/co-organizer` | Firebase JWT | Promote/demote a Co-Organizer (`adminUids`) |
+| Shared | `POST /v1/shared-groups/{token}/extend` | Firebase JWT | Organizer or Co-Organizer extends runs by N weeks |
 | Webhook | `POST /v1/webhooks/google-calendar` | Webhook | Fast-ack Google Calendar push notification |
 | Webhook | `POST /v1/webhooks/inbound-email` | Shared Secret | Cloudflare Email Worker → Private Inbox (`pending`) |
 | Internal | `POST /internal/tick` | Scheduler *(GAP-04)* | Evaluate scheduled nudges idempotently |

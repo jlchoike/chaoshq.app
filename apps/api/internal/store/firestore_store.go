@@ -48,6 +48,14 @@ type HouseholdStore interface {
 	GetMagicLink(ctx context.Context, token string) (models.MagicLink, error)
 	UpdateEventChips(ctx context.Context, ownerID, eventID string, chips []models.LogisticsChip, updatedAt string) error
 	UpdateEventRiders(ctx context.Context, ownerID, eventID string, riders []models.RiderStatus, updatedAt string) error
+	CreateEvent(ctx context.Context, ev models.HouseholdEvent) (string, error)
+
+	// Shared Carpool Groups & Co-Organizers
+	FollowSharedGroup(ctx context.Context, link models.MagicLink, uid, name, email, nowISO string) (models.SharedGroup, error)
+	UnfollowSharedGroup(ctx context.Context, token, uid, nowISO string) error
+	ListUserSharedGroups(ctx context.Context, uid string) ([]models.SharedGroup, error)
+	GetSharedGroup(ctx context.Context, token string) (models.SharedGroup, error)
+	SetSharedGroupCoOrganizer(ctx context.Context, token, actorUID, targetUID string, promote bool, nowISO string) (models.SharedGroup, error)
 
 	// Web Push Subscriptions
 	SavePushSubscription(ctx context.Context, sub models.PushSubscriptionRecord) error
@@ -486,4 +494,234 @@ func (s *FirestoreStore) SavePushSubscription(ctx context.Context, sub models.Pu
 	}
 	_, err := s.client.Collection("push_subscriptions").Doc(sub.OwnerID).Set(ctx, sub)
 	return err
+}
+
+func (s *FirestoreStore) CreateEvent(ctx context.Context, ev models.HouseholdEvent) (string, error) {
+	if s.client == nil {
+		return "", errors.New("firestore client is nil")
+	}
+	ref, _, err := s.client.Collection("events").Add(ctx, ev)
+	if err != nil {
+		return "", err
+	}
+	return ref.ID, nil
+}
+
+func (s *FirestoreStore) GetSharedGroup(ctx context.Context, token string) (models.SharedGroup, error) {
+	if s.client == nil {
+		return models.SharedGroup{}, errors.New("firestore client is nil")
+	}
+	snap, err := s.client.Collection("shared_groups").Doc(strings.TrimSpace(token)).Get(ctx)
+	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			return models.SharedGroup{}, ErrMagicLinkNotFound
+		}
+		return models.SharedGroup{}, err
+	}
+	var g models.SharedGroup
+	if err := snap.DataTo(&g); err != nil {
+		return models.SharedGroup{}, err
+	}
+	if g.Token == "" {
+		g.Token = snap.Ref.ID
+	}
+	return g, nil
+}
+
+func (s *FirestoreStore) FollowSharedGroup(ctx context.Context, link models.MagicLink, uid, name, email, nowISO string) (models.SharedGroup, error) {
+	if s.client == nil {
+		return models.SharedGroup{}, errors.New("firestore client is nil")
+	}
+	g, err := s.GetSharedGroup(ctx, link.Token)
+	if err != nil {
+		if !errors.Is(err, ErrMagicLinkNotFound) {
+			return models.SharedGroup{}, err
+		}
+		g = models.SharedGroup{
+			Token:        link.Token,
+			OwnerID:      link.OwnerID,
+			Label:        link.Label,
+			GroupTag:     link.GroupTag,
+			Permission:   link.Permission,
+			AdminUIDs:    []string{link.OwnerID},
+			FollowerUIDs: []string{link.OwnerID},
+			Members: []models.SharedGroupMember{
+				{UID: link.OwnerID, Name: "Organizer", Role: "organizer", JoinedAt: link.CreatedAt},
+			},
+			UpdatedAt: nowISO,
+		}
+	}
+
+	displayName := strings.TrimSpace(name)
+	if displayName == "" {
+		displayName = "Family Member"
+	}
+	hasFollower := false
+	for _, id := range g.FollowerUIDs {
+		if id == uid {
+			hasFollower = true
+			break
+		}
+	}
+	if !hasFollower {
+		g.FollowerUIDs = append(g.FollowerUIDs, uid)
+	}
+	foundMember := false
+	for i := range g.Members {
+		if g.Members[i].UID == uid {
+			foundMember = true
+			if displayName != "Family Member" {
+				g.Members[i].Name = displayName
+			}
+			if email != "" {
+				g.Members[i].Email = email
+			}
+			break
+		}
+	}
+	if !foundMember {
+		role := "follower"
+		if uid == g.OwnerID {
+			role = "organizer"
+		}
+		g.Members = append(g.Members, models.SharedGroupMember{
+			UID:      uid,
+			Name:     displayName,
+			Email:    email,
+			Role:     role,
+			JoinedAt: nowISO,
+		})
+	}
+	g.UpdatedAt = nowISO
+	if _, err := s.client.Collection("shared_groups").Doc(g.Token).Set(ctx, g); err != nil {
+		return models.SharedGroup{}, err
+	}
+	return g, nil
+}
+
+func (s *FirestoreStore) UnfollowSharedGroup(ctx context.Context, token, uid, nowISO string) error {
+	if s.client == nil {
+		return errors.New("firestore client is nil")
+	}
+	g, err := s.GetSharedGroup(ctx, token)
+	if err != nil {
+		return err
+	}
+	if uid == g.OwnerID {
+		return errors.New("organizer cannot unfollow their own group")
+	}
+	nextFollowers := make([]string, 0, len(g.FollowerUIDs))
+	for _, id := range g.FollowerUIDs {
+		if id != uid {
+			nextFollowers = append(nextFollowers, id)
+		}
+	}
+	nextAdmins := make([]string, 0, len(g.AdminUIDs))
+	for _, id := range g.AdminUIDs {
+		if id != uid {
+			nextAdmins = append(nextAdmins, id)
+		}
+	}
+	nextMembers := make([]models.SharedGroupMember, 0, len(g.Members))
+	for _, m := range g.Members {
+		if m.UID != uid {
+			nextMembers = append(nextMembers, m)
+		}
+	}
+	g.FollowerUIDs = nextFollowers
+	g.AdminUIDs = nextAdmins
+	g.Members = nextMembers
+	g.UpdatedAt = nowISO
+	_, err = s.client.Collection("shared_groups").Doc(g.Token).Set(ctx, g)
+	return err
+}
+
+func (s *FirestoreStore) ListUserSharedGroups(ctx context.Context, uid string) ([]models.SharedGroup, error) {
+	if s.client == nil {
+		return nil, errors.New("firestore client is nil")
+	}
+	iter := s.client.Collection("shared_groups").Where("followerUids", "array-contains", uid).Documents(ctx)
+	defer iter.Stop()
+	out := make([]models.SharedGroup, 0)
+	for {
+		doc, err := iter.Next()
+		if err == iterator.Done {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		var g models.SharedGroup
+		if err := doc.DataTo(&g); err != nil {
+			return nil, err
+		}
+		if g.Token == "" {
+			g.Token = doc.Ref.ID
+		}
+		out = append(out, g)
+	}
+}
+
+func (s *FirestoreStore) SetSharedGroupCoOrganizer(
+	ctx context.Context,
+	token, actorUID, targetUID string,
+	promote bool,
+	nowISO string,
+) (models.SharedGroup, error) {
+	if s.client == nil {
+		return models.SharedGroup{}, errors.New("firestore client is nil")
+	}
+	g, err := s.GetSharedGroup(ctx, token)
+	if err != nil {
+		return models.SharedGroup{}, err
+	}
+	isActorAdmin := actorUID == g.OwnerID
+	for _, id := range g.AdminUIDs {
+		if id == actorUID {
+			isActorAdmin = true
+			break
+		}
+	}
+	if !isActorAdmin {
+		return models.SharedGroup{}, errors.New("forbidden: organizer or co-organizer required")
+	}
+	if targetUID == g.OwnerID && !promote {
+		return models.SharedGroup{}, errors.New("cannot demote original organizer")
+	}
+
+	if promote {
+		exists := false
+		for _, id := range g.AdminUIDs {
+			if id == targetUID {
+				exists = true
+				break
+			}
+		}
+		if !exists {
+			g.AdminUIDs = append(g.AdminUIDs, targetUID)
+		}
+	} else {
+		nextAdmins := make([]string, 0, len(g.AdminUIDs))
+		for _, id := range g.AdminUIDs {
+			if id != targetUID {
+				nextAdmins = append(nextAdmins, id)
+			}
+		}
+		g.AdminUIDs = nextAdmins
+	}
+
+	for i := range g.Members {
+		if g.Members[i].UID == targetUID && g.Members[i].Role != "organizer" {
+			if promote {
+				g.Members[i].Role = "co_organizer"
+			} else {
+				g.Members[i].Role = "follower"
+			}
+		}
+	}
+	g.UpdatedAt = nowISO
+	if _, err := s.client.Collection("shared_groups").Doc(g.Token).Set(ctx, g); err != nil {
+		return models.SharedGroup{}, err
+	}
+	return g, nil
 }

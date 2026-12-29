@@ -37,6 +37,7 @@ type fakeStore struct {
 	diffs        []models.TriageDiff
 	households   map[string]models.Household
 	magicLinks   map[string]models.MagicLink
+	sharedGroups map[string]models.SharedGroup
 	pushSubs     map[string]models.PushSubscriptionRecord
 	createdIDs   map[string]bool
 	err          error
@@ -201,6 +202,146 @@ func (f *fakeStore) SavePushSubscription(_ context.Context, sub models.PushSubsc
 	}
 	f.pushSubs[sub.OwnerID] = sub
 	return f.err
+}
+
+func (f *fakeStore) CreateEvent(_ context.Context, ev models.HouseholdEvent) (string, error) {
+	if f.err != nil {
+		return "", f.err
+	}
+	if ev.ID == "" {
+		ev.ID = "ev-" + string(rune('a'+len(f.events)))
+	}
+	f.events = append(f.events, ev)
+	return ev.ID, nil
+}
+
+func (f *fakeStore) FollowSharedGroup(_ context.Context, link models.MagicLink, uid, name, email, nowISO string) (models.SharedGroup, error) {
+	if f.sharedGroups == nil {
+		f.sharedGroups = make(map[string]models.SharedGroup)
+	}
+	g, ok := f.sharedGroups[link.Token]
+	if !ok {
+		g = models.SharedGroup{
+			Token:        link.Token,
+			OwnerID:      link.OwnerID,
+			Label:        link.Label,
+			GroupTag:     link.GroupTag,
+			Permission:   link.Permission,
+			AdminUIDs:    []string{link.OwnerID},
+			FollowerUIDs: []string{link.OwnerID},
+			Members: []models.SharedGroupMember{
+				{UID: link.OwnerID, Name: "Organizer", Role: "organizer", JoinedAt: nowISO},
+			},
+			UpdatedAt: nowISO,
+		}
+	}
+	found := false
+	for _, m := range g.FollowerUIDs {
+		if m == uid {
+			found = true
+			break
+		}
+	}
+	if !found {
+		g.FollowerUIDs = append(g.FollowerUIDs, uid)
+		if name == "" {
+			name = "Neighbor"
+		}
+		g.Members = append(g.Members, models.SharedGroupMember{
+			UID: uid, Name: name, Email: email, Role: "member", JoinedAt: nowISO,
+		})
+	}
+	g.UpdatedAt = nowISO
+	f.sharedGroups[link.Token] = g
+	return g, nil
+}
+
+func (f *fakeStore) UnfollowSharedGroup(_ context.Context, token, uid, nowISO string) error {
+	g, ok := f.sharedGroups[token]
+	if !ok {
+		return store.ErrMagicLinkNotFound
+	}
+	if g.OwnerID == uid {
+		return errors.New("organizer cannot leave their own shared group")
+	}
+	nextUIDs := make([]string, 0, len(g.FollowerUIDs))
+	for _, id := range g.FollowerUIDs {
+		if id != uid {
+			nextUIDs = append(nextUIDs, id)
+		}
+	}
+	g.FollowerUIDs = nextUIDs
+	nextMembers := make([]models.SharedGroupMember, 0, len(g.Members))
+	for _, m := range g.Members {
+		if m.UID != uid {
+			nextMembers = append(nextMembers, m)
+		}
+	}
+	g.Members = nextMembers
+	g.UpdatedAt = nowISO
+	f.sharedGroups[token] = g
+	return nil
+}
+
+func (f *fakeStore) ListUserSharedGroups(_ context.Context, uid string) ([]models.SharedGroup, error) {
+	out := make([]models.SharedGroup, 0)
+	for _, g := range f.sharedGroups {
+		for _, id := range g.FollowerUIDs {
+			if id == uid {
+				out = append(out, g)
+				break
+			}
+		}
+	}
+	return out, f.err
+}
+
+func (f *fakeStore) GetSharedGroup(_ context.Context, token string) (models.SharedGroup, error) {
+	g, ok := f.sharedGroups[token]
+	if !ok {
+		return models.SharedGroup{}, store.ErrMagicLinkNotFound
+	}
+	return g, nil
+}
+
+func (f *fakeStore) SetSharedGroupCoOrganizer(_ context.Context, token, actorUID, targetUID string, promote bool, nowISO string) (models.SharedGroup, error) {
+	g, ok := f.sharedGroups[token]
+	if !ok {
+		return models.SharedGroup{}, store.ErrMagicLinkNotFound
+	}
+	isAdmin := g.OwnerID == actorUID
+	for _, id := range g.AdminUIDs {
+		if id == actorUID {
+			isAdmin = true
+			break
+		}
+	}
+	if !isAdmin {
+		return models.SharedGroup{}, errors.New("forbidden: only an organizer or co-organizer can manage roles")
+	}
+	if promote {
+		g.AdminUIDs = append(g.AdminUIDs, targetUID)
+	} else {
+		next := make([]string, 0, len(g.AdminUIDs))
+		for _, id := range g.AdminUIDs {
+			if id != targetUID {
+				next = append(next, id)
+			}
+		}
+		g.AdminUIDs = next
+	}
+	for i := range g.Members {
+		if g.Members[i].UID == targetUID {
+			if promote {
+				g.Members[i].Role = "co_organizer"
+			} else {
+				g.Members[i].Role = "member"
+			}
+		}
+	}
+	g.UpdatedAt = nowISO
+	f.sharedGroups[token] = g
+	return g, nil
 }
 
 func newTestServer(v TokenVerifier, st store.HouseholdStore, now time.Time) *Server {
@@ -481,5 +622,120 @@ func TestHouseholdJoinInboundEmailAndPushSub(t *testing.T) {
 	srv.Routes().ServeHTTP(pushRec, pushReq)
 	if pushRec.Code != http.StatusOK {
 		t.Fatalf("push sub status = %d", pushRec.Code)
+	}
+}
+
+func TestSharedGroupsFollowCoOrganizerAndExtend(t *testing.T) {
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	st := &fakeStore{
+		events: []models.HouseholdEvent{
+			{
+				ID:         "e-mon-am",
+				OwnerID:    "org-1",
+				Title:      "Oak Ridge AM Drop-off",
+				Date:       "2026-12-28",
+				StartTime:  "07:45",
+				EndTime:    "08:15",
+				Category:   "school",
+				Visibility: "family_shared",
+				GroupTag:   "oak-ridge-carpool",
+				LogisticsChips: []models.LogisticsChip{
+					{ID: "c1", Type: "driver", Label: "Driver", Assignee: "Jamie", Claimed: true},
+				},
+				Riders: []models.RiderStatus{{Name: "Leo", Riding: true}, {Name: "Maya", Riding: true}},
+			},
+			{
+				ID:         "e-private",
+				OwnerID:    "org-1",
+				Title:      "Private Work 1:1",
+				Date:       "2026-12-28",
+				StartTime:  "10:00",
+				Visibility: "private_busy",
+				GroupTag:   "oak-ridge-carpool",
+			},
+			{
+				ID:         "e-other-group",
+				OwnerID:    "org-1",
+				Title:      "Dentist Appointment",
+				Date:       "2026-12-28",
+				StartTime:  "14:00",
+				Visibility: "family_shared",
+			},
+		},
+		magicLinks: map[string]models.MagicLink{
+			"tok-carpool": {
+				Token:      "tok-carpool",
+				OwnerID:    "org-1",
+				Label:      "Oak Ridge Carpool",
+				Permission: "claim_logistics",
+				GroupTag:   "oak-ridge-carpool",
+				ExpiresAt:  "2027-01-30T00:00:00Z",
+			},
+		},
+	}
+
+	// 1. Neighbor Sarah follows the carpool link ("Add to My Board")
+	srv := newTestServer(fakeVerifier{uid: "sarah-2"}, st, now)
+	followReq := httptest.NewRequest(http.MethodPost, "/v1/share/tok-carpool/follow", bytes.NewBufferString(`{"name":"Sarah","email":"sarah@example.com"}`))
+	followReq.Header.Set("Authorization", "Bearer good")
+	followRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(followRec, followReq)
+	if followRec.Code != http.StatusOK {
+		t.Fatalf("follow status = %d: %s", followRec.Code, followRec.Body.String())
+	}
+
+	// 2. Sarah fetches GET /v1/shared-groups/events -> gets ONLY the carpool event (no private_busy, no untagged)
+	evReq := httptest.NewRequest(http.MethodGet, "/v1/shared-groups/events", nil)
+	evReq.Header.Set("Authorization", "Bearer good")
+	evRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(evRec, evReq)
+	if evRec.Code != http.StatusOK {
+		t.Fatalf("shared-groups/events status = %d: %s", evRec.Code, evRec.Body.String())
+	}
+	var evResp struct {
+		Events []models.FollowedSharedEvent `json:"events"`
+	}
+	if err := json.Unmarshal(evRec.Body.Bytes(), &evResp); err != nil {
+		t.Fatalf("unmarshal events: %v", err)
+	}
+	if len(evResp.Events) != 1 || evResp.Events[0].ID != "e-mon-am" || evResp.Events[0].ShareToken != "tok-carpool" {
+		t.Fatalf("expected 1 scoped carpool event, got %+v", evResp.Events)
+	}
+
+	// 3. Regular follower Sarah cannot extend the carpool yet -> 403 Forbidden
+	denyReq := httptest.NewRequest(http.MethodPost, "/v1/shared-groups/tok-carpool/extend", bytes.NewBufferString(`{"weeks":2}`))
+	denyReq.Header.Set("Authorization", "Bearer good")
+	denyRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(denyRec, denyReq)
+	if denyRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-admin extend, got %d", denyRec.Code)
+	}
+
+	// 4. Organizer promotes Sarah to Co-Organizer
+	srv.AuthClient = fakeVerifier{uid: "org-1"}
+	promoReq := httptest.NewRequest(http.MethodPost, "/v1/shared-groups/tok-carpool/co-organizer", bytes.NewBufferString(`{"targetUid":"sarah-2","promote":true}`))
+	promoReq.Header.Set("Authorization", "Bearer good")
+	promoRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(promoRec, promoReq)
+	if promoRec.Code != http.StatusOK {
+		t.Fatalf("promote status = %d: %s", promoRec.Code, promoRec.Body.String())
+	}
+
+	// 5. Co-Organizer Sarah extends the carpool by 2 weeks -> 2 new open runs created
+	srv.AuthClient = fakeVerifier{uid: "sarah-2"}
+	extReq := httptest.NewRequest(http.MethodPost, "/v1/shared-groups/tok-carpool/extend", bytes.NewBufferString(`{"weeks":2}`))
+	extReq.Header.Set("Authorization", "Bearer good")
+	extRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(extRec, extReq)
+	if extRec.Code != http.StatusOK {
+		t.Fatalf("extend status = %d: %s", extRec.Code, extRec.Body.String())
+	}
+	var extResp struct {
+		CreatedCount int `json:"createdCount"`
+		WeeksAdded   int `json:"weeksAdded"`
+	}
+	_ = json.Unmarshal(extRec.Body.Bytes(), &extResp)
+	if extResp.CreatedCount != 2 || extResp.WeeksAdded != 2 {
+		t.Fatalf("expected 2 created runs for 2 weeks, got %+v", extResp)
 	}
 }

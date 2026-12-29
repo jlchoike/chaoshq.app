@@ -32,6 +32,16 @@ interface MagicLinkItem {
   expiresAt: string;
 }
 
+interface SharedGroupItem {
+  token: string;
+  ownerId: string;
+  label: string;
+  groupTag?: string;
+  adminUids: string[];
+  followerUids: string[];
+  members: { uid: string; name: string; email: string; role: 'organizer' | 'co_organizer' | 'member' }[];
+}
+
 interface FamilySharingPanelProps {
   user: User | null;
   installMode: InstallMode;
@@ -50,7 +60,8 @@ const PERM_OPTIONS: { id: MagicLinkItem['permission']; label: string }[] = [
  * 1) Heads-Up Phone Alerts (Web Push + test notice + iOS Home Screen nudge)
  * 2) Multi-Member Household Invite (up to 6 members)
  * 3) Zero-Login Magic Links (/share/[token]) for grandparents & sitters
- * 4) Private Email-to-Inbox address (inbox+<alias>@chaoshq.app)
+ * 4) Shared Carpools & Co-Organizers (multi-family carpool governance)
+ * 5) Private Email-to-Inbox address (inbox+<alias>@chaoshq.app)
  */
 export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
   user,
@@ -66,6 +77,8 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
 
   const [householdInfo, setHouseholdInfo] = useState<HouseholdInfo | null>(null);
   const [magicLinks, setMagicLinks] = useState<MagicLinkItem[]>([]);
+  const [sharedGroups, setSharedGroups] = useState<SharedGroupItem[]>([]);
+  const [busyGroupAction, setBusyGroupAction] = useState<string | null>(null);
   const [linkLabel, setLinkLabel] = useState('Grandma & Carpool');
   const [linkPerm, setLinkPerm] = useState<MagicLinkItem['permission']>('claim_logistics');
   const [creatingLink, setCreatingLink] = useState(false);
@@ -78,6 +91,7 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
     if (!user) {
       setHouseholdInfo(null);
       setMagicLinks([]);
+      setSharedGroups([]);
       return;
     }
     let cancelled = false;
@@ -88,11 +102,14 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
           name: user.displayName || '',
           email: user.email || '',
         });
-        const [hRes, mlRes] = await Promise.all([
+        const [hRes, mlRes, sgRes] = await Promise.all([
           fetch(`/v1/household?${qs.toString()}`, {
             headers: { Authorization: `Bearer ${token}` },
           }),
           fetch('/v1/magic-links', {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          fetch('/v1/shared-groups', {
             headers: { Authorization: `Bearer ${token}` },
           }),
         ]);
@@ -102,6 +119,10 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
         if (!cancelled && mlRes.ok) {
           const mlBody = (await mlRes.json()) as { links?: MagicLinkItem[] };
           setMagicLinks(Array.isArray(mlBody.links) ? mlBody.links : []);
+        }
+        if (!cancelled && sgRes.ok) {
+          const sgBody = (await sgRes.json()) as { groups?: SharedGroupItem[] };
+          setSharedGroups(Array.isArray(sgBody.groups) ? sgBody.groups : []);
         }
       } catch {
         // Offline or server unavailable
@@ -202,6 +223,75 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
     });
     if (outcome === 'copied' || outcome === 'shared') {
       onToast(`Copied ${householdInfo.emailAddress}`);
+    }
+  };
+
+  const handleToggleCoOrganizer = async (group: SharedGroupItem, targetUid: string, promote: boolean) => {
+    if (!user || busyGroupAction) return;
+    setBusyGroupAction(`${group.token}:${targetUid}`);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/v1/shared-groups/${encodeURIComponent(group.token)}/co-organizer`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ targetUid, promote }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { group?: SharedGroupItem; error?: string };
+      if (!res.ok || !body.group) {
+        onToast(body.error || 'Could not update co-organizer role.');
+        return;
+      }
+      setSharedGroups((prev) => prev.map((g) => (g.token === group.token ? body.group! : g)));
+      onToast(promote ? 'Promoted to Co-Organizer!' : 'Updated to regular member.');
+    } finally {
+      setBusyGroupAction(null);
+    }
+  };
+
+  const handleExtendGroup = async (group: SharedGroupItem) => {
+    if (!user || busyGroupAction) return;
+    setBusyGroupAction(`extend:${group.token}`);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/v1/shared-groups/${encodeURIComponent(group.token)}/extend`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ weeks: 2 }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { createdCount?: number; error?: string };
+      if (!res.ok) {
+        onToast(body.error || 'Could not extend this carpool.');
+        return;
+      }
+      onToast(`Extended "${group.label}" by 2 weeks (${body.createdCount || 0} open runs added).`);
+    } finally {
+      setBusyGroupAction(null);
+    }
+  };
+
+  const handleLeaveGroup = async (group: SharedGroupItem) => {
+    if (!user || busyGroupAction) return;
+    setBusyGroupAction(`leave:${group.token}`);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/v1/share/${encodeURIComponent(group.token)}/follow`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (!res.ok) {
+        onToast('Could not remove this shared group.');
+        return;
+      }
+      setSharedGroups((prev) => prev.filter((g) => g.token !== group.token));
+      onToast(`Removed "${group.label}" from your board.`);
+    } finally {
+      setBusyGroupAction(null);
     }
   };
 
@@ -402,6 +492,93 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
               <Text style={styles.miniBtnText}>Copy</Text>
             </Pressable>
           </View>
+        </View>
+      )}
+
+      {/* 5. Shared Carpools & Co-Organizers */}
+      {user && sharedGroups.length > 0 && (
+        <View style={styles.card}>
+          <View style={styles.rowHeader}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <Ionicons name="car-outline" size={17} color={COLORS.sage} />
+              <Text style={styles.cardTitle}>Shared Carpools & Co-Organizers</Text>
+            </View>
+          </View>
+          <Text style={styles.desc}>
+            Carpools you host or follow. Promote a neighbor to Co-Organizer so they can extend the schedule too — everyone's private family calendar stays separate.
+          </Text>
+          {sharedGroups.map((group) => {
+            const isAdmin = group.ownerId === user.uid || (group.adminUids || []).includes(user.uid);
+            const isOwner = group.ownerId === user.uid;
+            return (
+              <View key={group.token} style={[styles.linkItem, { flexDirection: 'column', alignItems: 'stretch', gap: 8 }]}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.linkTitle}>{group.label}</Text>
+                    <Text style={styles.linkMeta}>
+                      {isOwner ? 'You are Organizer' : isAdmin ? 'You are Co-Organizer' : 'Following on your board'} · {group.members.length} {group.members.length === 1 ? 'parent' : 'parents'}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {isAdmin && (
+                      <Pressable
+                        style={[styles.miniBtn, { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}
+                        onPress={() => handleExtendGroup(group)}
+                        disabled={busyGroupAction === `extend:${group.token}`}
+                      >
+                        <Text style={[styles.miniBtnText, { color: COLORS.sage }]}>
+                          {busyGroupAction === `extend:${group.token}` ? 'Extending...' : '+ Extend 2 Wks'}
+                        </Text>
+                      </Pressable>
+                    )}
+                    {!isOwner && (
+                      <Pressable
+                        style={styles.miniBtn}
+                        onPress={() => handleLeaveGroup(group)}
+                        disabled={busyGroupAction === `leave:${group.token}`}
+                      >
+                        <Text style={styles.miniBtnText}>Leave</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                </View>
+
+                <View style={{ gap: 6 }}>
+                  {group.members.map((m) => {
+                    const roleLabel =
+                      m.role === 'organizer'
+                        ? 'Organizer'
+                        : m.role === 'co_organizer'
+                        ? 'Co-Organizer'
+                        : 'Member';
+                    const canPromote = isAdmin && m.uid !== group.ownerId && m.uid !== user.uid;
+                    const isCoOrg = m.role === 'co_organizer';
+                    return (
+                      <View
+                        key={m.uid}
+                        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+                      >
+                        <Text style={{ fontSize: 12, color: COLORS.inkPrimary, fontWeight: '600' }}>
+                          {m.name || m.email || 'Parent'} · <Text style={{ color: COLORS.inkMuted }}>{roleLabel}</Text>
+                        </Text>
+                        {canPromote && (
+                          <Pressable
+                            style={styles.miniBtn}
+                            onPress={() => handleToggleCoOrganizer(group, m.uid, !isCoOrg)}
+                            disabled={busyGroupAction === `${group.token}:${m.uid}`}
+                          >
+                            <Text style={styles.miniBtnText}>
+                              {isCoOrg ? 'Remove Co-Organizer' : 'Make Co-Organizer'}
+                            </Text>
+                          </Pressable>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            );
+          })}
         </View>
       )}
     </View>

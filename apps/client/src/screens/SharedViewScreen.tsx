@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { auth, signInWithGooglePopup } from '../firebase';
 import { COLORS } from '../theme';
 import type { EventCategory, LogisticsChip, RiderStatus } from '../types';
 import { formatReadableDate, formatShortWeekday, formatTime12h } from '../utils/schedule';
@@ -86,7 +87,50 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
   const [busyChipId, setBusyChipId] = useState<string | null>(null);
   const [busyRiderKey, setBusyRiderKey] = useState<string | null>(null);
   const [submittingProposal, setSubmittingProposal] = useState(false);
+  const [following, setFollowing] = useState(false);
+  const [followed, setFollowed] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+
+  const handleAddToMyBoard = async () => {
+    if (following || followed) return;
+    setFollowing(true);
+    setBanner(null);
+    try {
+      let currentUser = auth.currentUser;
+      if (!currentUser) {
+        const res = await signInWithGooglePopup();
+        if (!res.ok) {
+          setBanner(res.error || 'Sign in with Google to add this schedule to your ChaosHQ board.');
+          return;
+        }
+        currentUser = auth.currentUser;
+      }
+      if (!currentUser) return;
+      const idToken = await currentUser.getIdToken();
+      const resp = await fetch(`/v1/share/${encodeURIComponent(token)}/follow`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          name: guestName.trim() || currentUser.displayName || '',
+          email: currentUser.email || '',
+        }),
+      });
+      if (!resp.ok) {
+        const errBody = (await resp.json().catch(() => ({}))) as { error?: string };
+        setBanner(errBody.error || 'Could not add this schedule to your board.');
+        return;
+      }
+      setFollowed(true);
+      setBanner('Added to your ChaosHQ board! Open Today to see it right alongside your family plans.');
+    } catch {
+      setBanner('Network error — please try again.');
+    } finally {
+      setFollowing(false);
+    }
+  };
 
   const handleGuestNameChange = (val: string) => {
     setGuestName(val);
@@ -296,6 +340,42 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
             </Text>
           </View>
         </View>
+
+        {data && (
+          <View style={[styles.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
+            <View style={{ flex: 1, minWidth: 200 }}>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary }}>
+                {followed ? 'Added to your ChaosHQ board!' : 'Already use ChaosHQ?'}
+              </Text>
+              <Text style={{ fontSize: 12, color: COLORS.inkSecondary, marginTop: 2 }}>
+                {followed
+                  ? 'These runs now appear right alongside your own family calendar.'
+                  : 'Add this carpool to your own Today & Week board — your family calendar stays completely private.'}
+              </Text>
+            </View>
+            {followed ? (
+              <Pressable
+                style={{ backgroundColor: COLORS.sage, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9, flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                onPress={() => {
+                  if (typeof window !== 'undefined') window.location.href = '/';
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>Open Today →</Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                style={{ backgroundColor: COLORS.inkPrimary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9, flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                onPress={handleAddToMyBoard}
+                disabled={following}
+              >
+                <Ionicons name="add-circle-outline" size={14} color="#FFFFFF" />
+                <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
+                  {following ? 'Adding...' : 'Add to My Board'}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
 
         {banner && (
           <View style={styles.banner}>
