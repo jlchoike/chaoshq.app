@@ -579,7 +579,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
 
               {/* Link access level (External / Participant / Pitch in & suggest) */}
               <View style={styles.accessCard}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                   <Text style={styles.toggleTitle}>Link access (external guests)</Text>
                   <Text style={styles.accessMicroTag}>Not shared owners</Text>
                 </View>
@@ -597,10 +597,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                         disabled={!editingPlaybook.isAdmin || updatingPermToken === editingPlaybook.token}
                         onPress={() => handleUpdatePermission(editingPlaybook, opt.id)}
                       >
-                        <Text
-                          style={[styles.accessPillText, active && styles.accessPillTextActive]}
-                          numberOfLines={1}
-                        >
+                        <Text style={[styles.accessPillText, active && styles.accessPillTextActive]}>
                           {opt.label}
                         </Text>
                       </Pressable>
@@ -1057,7 +1054,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
 
                 {createScopedLink && (
                   <View style={{ gap: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: COLORS.sageBorder }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                       <Text style={styles.label}>Who gets this link can:</Text>
                       <Text style={styles.accessMicroTag}>Not shared owners</Text>
                     </View>
@@ -1070,10 +1067,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                             style={[styles.accessPill, active && styles.accessPillActive]}
                             onPress={() => setLinkPermission(opt.id)}
                           >
-                            <Text
-                              style={[styles.accessPillText, active && styles.accessPillTextActive]}
-                              numberOfLines={1}
-                            >
+                            <Text style={[styles.accessPillText, active && styles.accessPillTextActive]}>
                               {opt.label}
                             </Text>
                           </Pressable>
@@ -1477,17 +1471,17 @@ const styles = StyleSheet.create({
   },
   accessPillRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 6,
   },
   accessPill: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
     borderRadius: RADII.control,
-    paddingHorizontal: 6,
+    paddingHorizontal: 12,
     paddingVertical: 8,
   },
   accessPillActive: {
@@ -1496,9 +1490,10 @@ const styles = StyleSheet.create({
   },
   accessPillText: {
     fontFamily: FONTS.body,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '600',
     color: COLORS.inkSecondary,
+    textAlign: 'center',
   },
   accessPillTextActive: {
     color: '#FFFFFF',
