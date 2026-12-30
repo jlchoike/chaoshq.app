@@ -25,7 +25,6 @@ import { ScreenGuideOverlay } from './src/components/ScreenGuideOverlay';
 import { InstallAppBanner } from './src/components/InstallAppBanner';
 import { InstallAppModal } from './src/components/InstallAppModal';
 import { OfflineBanner } from './src/components/OfflineBanner';
-import { QuickScanFab } from './src/components/QuickScanFab';
 import { PlaybookModal } from './src/components/PlaybookModal';
 import { QuickStartOverlay } from './src/components/QuickStartOverlay';
 import { BrandLogo } from './src/components/BrandLogo';
@@ -376,20 +375,11 @@ function AuthenticatedApp() {
             )}
 
             <Pressable
-              style={[styles.quickStartHeaderBtn, isCompact && styles.compactIconBtn]}
-              onPress={() => setQuickStartModalOpen(true)}
-              accessibilityLabel="Open Quick Start and Playbooks guide"
-            >
-              <Ionicons name="rocket-outline" size={15} color={COLORS.primary} />
-              {isWideDesktop && <Text style={styles.quickStartHeaderBtnText}>Quick Start</Text>}
-            </Pressable>
-
-            <Pressable
               style={[styles.guideBtn, isCompact && styles.compactIconBtn]}
-              onPress={handleReplayGuides}
-              accessibilityLabel="Open quick guide"
+              onPress={() => setQuickStartModalOpen(true)}
+              accessibilityLabel="Open Quick Start and Guide"
             >
-              <Ionicons name="help-circle-outline" size={16} color={COLORS.inkSecondary} />
+              <Ionicons name="help-circle-outline" size={16} color={COLORS.primary} />
               {isWideDesktop && <Text style={styles.guideBtnText}>Guide</Text>}
             </Pressable>
 
@@ -445,41 +435,24 @@ function AuthenticatedApp() {
 
         {household.authReady && !household.user && (
           <View style={styles.previewBanner} nativeID="preview-banner">
-            <View style={{ flex: 1, minWidth: 220, gap: 6 }}>
-              <Text style={styles.previewText}>
-                <Text style={{ fontWeight: '700' }}>Sample Week</Text> — Try tapping any amber spot to claim it, or explore a quick start below.
-              </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                <Pressable style={styles.discoverPill} onPress={() => openPlaybooks()}>
-                  <Ionicons name="sparkles-outline" size={12} color={COLORS.primary} />
-                  <Text style={styles.discoverPillText}>Use a Template</Text>
-                </Pressable>
-                <Pressable style={styles.discoverPill} onPress={() => setActiveTab('triage')}>
-                  <Ionicons name="camera-outline" size={12} color={COLORS.primary} />
-                  <Text style={styles.discoverPillText}>Scan Flyer</Text>
-                </Pressable>
-                <Pressable
-                  style={styles.discoverPill}
-                  onPress={() => {
-                    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-                      window.location.href = '/share/demo';
-                    }
-                  }}
-                >
-                  <Ionicons name="link-outline" size={12} color={COLORS.sage} />
-                  <Text style={[styles.discoverPillText, { color: COLORS.sage }]}>Preview Shared Link</Text>
-                </Pressable>
-              </View>
-            </View>
-            {embedded ? (
+            <Text style={[styles.previewText, { flex: 1, minWidth: 180 }]}>
+              <Text style={{ fontWeight: '700' }}>Sample Week</Text> · Tap any amber spot to claim it.
+            </Text>
+            <Pressable
+              style={styles.discoverPill}
+              onPress={() => {
+                if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                  window.location.href = '/share/demo';
+                }
+              }}
+            >
+              <Ionicons name="link-outline" size={12} color={COLORS.sage} />
+              <Text style={[styles.discoverPillText, { color: COLORS.sage }]}>Preview Shared Link</Text>
+            </Pressable>
+            {embedded && (
               <Pressable style={styles.primaryBtn} onPress={openStandalone}>
                 <Ionicons name="open-outline" size={14} color="#FFFFFF" />
                 <Text style={styles.primaryBtnText}>Open to Sign In</Text>
-              </Pressable>
-            ) : (
-              <Pressable style={styles.primaryBtn} onPress={household.signIn}>
-                <Ionicons name="log-in-outline" size={14} color="#FFFFFF" />
-                <Text style={styles.primaryBtnText}>Sign in with Google</Text>
               </Pressable>
             )}
           </View>
@@ -487,7 +460,7 @@ function AuthenticatedApp() {
 
         <OfflineBanner />
 
-        {Platform.OS === 'web' && Boolean(household.user) && (
+        {Platform.OS === 'web' && Boolean(household.user) && household.events.length > 0 && (
           <InstallAppBanner
             visible={!installBannerDismissed && !guideState.welcomeOpen && installMode !== 'installed'}
             mode={installMode}
@@ -521,13 +494,18 @@ function AuthenticatedApp() {
               window.location.href = '/share/demo';
             }
           }}
+          onStartTour={handleReplayGuides}
           onDismiss={() => setGuideState((cur) => dismissQuickStart(cur))}
         />
 
         <ScreenGuideOverlay
           tab={activeTab}
           isSignedIn={Boolean(household.user)}
-          visible={shouldShowScreenTip(guideState, activeTab)}
+          visible={
+            shouldShowScreenTip(guideState, activeTab) &&
+            !(activeTab === 'day' && !household.user) &&
+            !(Boolean(household.user) && household.events.length === 0 && (activeTab === 'day' || activeTab === 'week' || activeTab === 'month'))
+          }
           onDismiss={() => setGuideState((cur) => dismissScreenTip(cur, activeTab))}
         />
 
@@ -557,6 +535,7 @@ function AuthenticatedApp() {
             onPushEventToCalendar={household.requestPushEventToCalendar}
             onPushTaskToGoogleTasks={household.requestPushTaskToGoogleTasks}
             onOpenPlaybooks={() => openPlaybooks()}
+            onScanPhoto={household.ingestPhoto}
             onToast={showToast}
           />
         )}
@@ -612,12 +591,6 @@ function AuthenticatedApp() {
           />
         )}
       </ScrollView>
-
-      <QuickScanFab
-        visible={activeTab === 'day' || activeTab === 'week' || activeTab === 'month'}
-        isDesktop={isDesktop}
-        onQuickScanPhoto={household.ingestPhoto}
-      />
 
       <WorkspaceConfirmModal
         request={household.pendingMutation}
@@ -690,6 +663,10 @@ function AuthenticatedApp() {
           if (Platform.OS === 'web' && typeof window !== 'undefined') {
             window.location.href = '/share/demo';
           }
+        }}
+        onStartTour={() => {
+          setQuickStartModalOpen(false);
+          handleReplayGuides();
         }}
         onDismiss={() => setQuickStartModalOpen(false)}
       />

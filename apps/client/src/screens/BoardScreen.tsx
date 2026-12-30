@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -19,6 +19,7 @@ import type {
   HouseholdTask,
   LogisticsChip,
   NavTab,
+  TriageSourceType,
   Visibility,
 } from '../types';
 import {
@@ -30,6 +31,7 @@ import {
   formatTime12h,
   getWeekStart,
 } from '../utils/schedule';
+import { preparePhotoForUpload } from '../utils/imageUpload';
 import { shareOrCopyText } from '../utils/pwa';
 
 interface BoardScreenProps {
@@ -51,6 +53,12 @@ interface BoardScreenProps {
   onPushEventToCalendar: (event: HouseholdEvent) => void;
   onPushTaskToGoogleTasks: (task: HouseholdTask) => void;
   onOpenPlaybooks: () => void;
+  onScanPhoto?: (params: {
+    imageBase64: string;
+    mimeType: string;
+    fileName: string;
+    sourceType: TriageSourceType;
+  }) => Promise<void>;
   onToast: (msg: string) => void;
 }
 
@@ -76,15 +84,18 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   onPushEventToCalendar,
   onPushTaskToGoogleTasks,
   onOpenPlaybooks,
+  onScanPhoto,
   onToast,
 }) => {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
   const todayISO = formatDateISO(new Date());
 
+  const [showAddSheet, setShowAddSheet] = useState(false);
   const [showEventModal, setShowEventModal] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [chipModalEvent, setChipModalEvent] = useState<HouseholdEvent | null>(null);
+  const scanInputRef = useRef<HTMLInputElement | null>(null);
 
   const [evTitle, setEvTitle] = useState('');
   const [evDate, setEvDate] = useState(selectedDate);
@@ -288,19 +299,14 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
             </Pressable>
           </View>
 
-          <Pressable style={styles.secondaryBtn} onPress={onOpenPlaybooks}>
-            <Ionicons name="sparkles-outline" size={15} color={COLORS.triage} />
-            <Text style={styles.secondaryBtnText}>Playbooks</Text>
-          </Pressable>
-
           <Pressable style={styles.secondaryBtn} onPress={handleCopyDay}>
             <Ionicons name="share-outline" size={15} color={COLORS.inkPrimary} />
             <Text style={styles.secondaryBtnText}>Share Day</Text>
           </Pressable>
 
-          <Pressable style={styles.primaryBtn} onPress={openNewEvent}>
+          <Pressable style={styles.primaryBtn} onPress={() => setShowAddSheet(true)}>
             <Ionicons name="add" size={16} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>Plan</Text>
+            <Text style={styles.primaryBtnText}>Add</Text>
           </Pressable>
         </View>
       </View>
@@ -834,6 +840,98 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
           </View>
         </View>
       </Modal>
+      {Platform.OS === 'web' && (
+        <input
+          ref={scanInputRef}
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (file && onScanPhoto) {
+              try {
+                const ready = await preparePhotoForUpload(file);
+                await onScanPhoto({
+                  imageBase64: ready.base64,
+                  mimeType: ready.mimeType,
+                  fileName: ready.fileName,
+                  sourceType: 'flyer',
+                });
+              } catch {
+                onToast('Could not read that photo. Please try again.');
+              }
+            }
+            e.target.value = '';
+          }}
+        />
+      )}
+
+      <Modal visible={showAddSheet} transparent animationType="fade" onRequestClose={() => setShowAddSheet(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setShowAddSheet(false)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={styles.modalTitle}>Add to Your Week</Text>
+              <Pressable onPress={() => setShowAddSheet(false)} style={{ padding: 4 }}>
+                <Ionicons name="close" size={20} color={COLORS.inkSecondary} />
+              </Pressable>
+            </View>
+            <View style={{ gap: 8 }}>
+              <Pressable
+                style={styles.addOptionRow}
+                onPress={() => {
+                  setShowAddSheet(false);
+                  openNewEvent();
+                }}
+              >
+                <View style={[styles.addOptionIcon, { backgroundColor: COLORS.surfaceLow }]}>
+                  <Ionicons name="calendar-outline" size={18} color={COLORS.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.addOptionTitle}>Add a Single Plan</Text>
+                  <Text style={styles.addOptionSub}>One-off appointment, dinner, or errand</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={COLORS.inkMuted} />
+              </Pressable>
+
+              <Pressable
+                style={styles.addOptionRow}
+                onPress={() => {
+                  setShowAddSheet(false);
+                  onOpenPlaybooks();
+                }}
+              >
+                <View style={[styles.addOptionIcon, { backgroundColor: COLORS.triageBg }]}>
+                  <Ionicons name="sparkles-outline" size={18} color={COLORS.triage} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.addOptionTitle}>Start a Playbook</Text>
+                  <Text style={styles.addOptionSub}>Carpool, Sports Season, Sitter Night &amp; more</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={COLORS.inkMuted} />
+              </Pressable>
+
+              {Platform.OS === 'web' && onScanPhoto && (
+                <Pressable
+                  style={styles.addOptionRow}
+                  onPress={() => {
+                    setShowAddSheet(false);
+                    scanInputRef.current?.click();
+                  }}
+                >
+                  <View style={[styles.addOptionIcon, { backgroundColor: COLORS.sageBg }]}>
+                    <Ionicons name="camera-outline" size={18} color={COLORS.sage} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.addOptionTitle}>Scan Paper or Flyer</Text>
+                    <Text style={styles.addOptionSub}>Wall calendar, school sheet, or lunch order → Inbox</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={COLORS.inkMuted} />
+                </Pressable>
+              )}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 };
@@ -1108,4 +1206,24 @@ const styles = StyleSheet.create({
   pickerPillText: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary, textTransform: 'capitalize' },
   pickerPillTextActive: { color: '#FFFFFF' },
   modalFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 16 },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: COLORS.inkPrimary },
+  addOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    backgroundColor: COLORS.canvas,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    borderRadius: 12,
+    padding: 12,
+  },
+  addOptionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addOptionTitle: { fontSize: 14, fontWeight: '700', color: COLORS.inkPrimary },
+  addOptionSub: { fontSize: 12, color: COLORS.inkSecondary, marginTop: 1 },
 });

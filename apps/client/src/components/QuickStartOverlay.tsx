@@ -23,6 +23,7 @@ interface QuickStartOverlayProps {
   onOpenInstall: () => void;
   onSignIn: () => void;
   onOpenDemoShare: () => void;
+  onStartTour?: () => void;
   onDismiss: () => void;
 }
 
@@ -33,7 +34,7 @@ interface QuickStartOverlayProps {
  * - Highlights the Top 3 Playbooks upfront with Cobalt (#0037B0) primary actions
  *   and hides the remaining 5 under a collapsible "More ideas to organize around"
  *   drawer with 1-tap kickstart.
- * - Verb-first, warm co-parent voice ("Use Template", "Scan Flyer", "Print Fridge Sheet").
+ * - Unified "Playbooks" vocabulary and optional 60s Tour launcher.
  */
 export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
   visible,
@@ -48,6 +49,7 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
   onOpenInstall,
   onSignIn,
   onOpenDemoShare,
+  onStartTour,
   onDismiss,
 }) => {
   const [showMoreIdeas, setShowMoreIdeas] = useState(false);
@@ -130,7 +132,7 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
       accent: COLORS.primary,
       bg: COLORS.surfaceLow,
       title: 'Start Your Real Family Hub',
-      detail: 'Sign in with Google to clear sample data and sync your own templates, Calendar, and alerts.',
+      detail: 'Sign in with Google to clear sample data and sync your own Playbooks, Calendar, and alerts.',
       cta: 'Sign in with Google',
       onPress: onSignIn,
     });
@@ -151,27 +153,35 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
           <View style={{ flex: 1 }}>
             <Text style={styles.kicker}>
               {isSignedIn
-                ? 'Get organized in 60 seconds'
-                : 'See how ChaosHQ tames a busy week'}
+                ? 'How do you want to start your week?'
+                : 'Quick Start · Playbooks & Superpowers'}
             </Text>
             <Text style={styles.subtitle}>
               {isSignedIn
-                ? 'Pick a top template below to build your week, or jump into a quick-start workflow.'
-                : 'Preview a top template, explore Photo Inbox & Fridge Sheet, or try a zero-login Magic Link.'}
+                ? 'Pick a top Playbook below to build your week, or jump into Paper & Inbox.'
+                : 'Preview a top Playbook, explore Paper & Fridge, or try a zero-login Shared Link.'}
             </Text>
           </View>
         </View>
-        <Pressable
-          style={styles.dismissBtn}
-          onPress={onDismiss}
-          accessibilityLabel={asModal ? 'Close Quick Start guide' : 'Hide Quick Start guide'}
-        >
-          {asModal ? (
-            <Ionicons name="close" size={16} color={COLORS.inkSecondary} />
-          ) : (
-            <Text style={styles.dismissText}>Hide</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {onStartTour && (
+            <Pressable style={styles.tourPillBtn} onPress={onStartTour}>
+              <Ionicons name="compass-outline" size={13} color={COLORS.primary} />
+              <Text style={styles.tourPillText}>60s Tour</Text>
+            </Pressable>
           )}
-        </Pressable>
+          <Pressable
+            style={styles.dismissBtn}
+            onPress={onDismiss}
+            accessibilityLabel={asModal ? 'Close Quick Start guide' : 'Hide Quick Start guide'}
+          >
+            {asModal ? (
+              <Ionicons name="close" size={16} color={COLORS.inkSecondary} />
+            ) : (
+              <Text style={styles.dismissText}>Hide</Text>
+            )}
+          </Pressable>
+        </View>
       </View>
 
       {/* Section 1: Top 3 Featured Playbooks + Hidden More Ideas */}
@@ -179,10 +189,10 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
         <View style={styles.sectionHeaderRow}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
             <Ionicons name="sparkles-outline" size={14} color={COLORS.primary} />
-            <Text style={styles.sectionTitle}>TOP 3 TEMPLATES TO START WITH</Text>
+            <Text style={styles.sectionTitle}>TOP 3 PLAYBOOKS TO START WITH</Text>
           </View>
           <Pressable onPress={onOpenPlaybooks} style={styles.browseAllBtn}>
-            <Text style={styles.browseAllText}>All Templates →</Text>
+            <Text style={styles.browseAllText}>All Playbooks →</Text>
           </Pressable>
         </View>
 
@@ -212,7 +222,7 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
               <View style={styles.playbookFooter}>
                 <Text style={styles.setupTime}>{tpl.setupTime}</Text>
                 <View style={styles.kickstartRow}>
-                  <Text style={styles.kickstartText}>Use Template</Text>
+                  <Text style={styles.kickstartText}>Start Playbook</Text>
                   <Ionicons name="arrow-forward" size={12} color={COLORS.primary} />
                 </View>
               </View>
@@ -386,6 +396,23 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
     marginTop: 2,
     lineHeight: 18,
+  },
+  tourPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: RADII.full,
+  },
+  tourPillText: {
+    fontFamily: FONTS.body,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.primary,
   },
   dismissBtn: {
     backgroundColor: COLORS.surface,
