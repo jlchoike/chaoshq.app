@@ -43,6 +43,13 @@ interface BoardScreenProps {
   events: HouseholdEvent[];
   tasks: HouseholdTask[];
   onCreateEvent: (draft: Omit<HouseholdEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
+  onUpdateEvent: (
+    eventId: string,
+    patch: Pick<
+      HouseholdEvent,
+      'title' | 'date' | 'startTime' | 'endTime' | 'location' | 'category' | 'visibility' | 'notes'
+    >
+  ) => Promise<void>;
   onDeleteEvent: (eventId: string) => Promise<void>;
   onToggleChip: (event: HouseholdEvent, chipId: string) => Promise<void>;
   onAddChip: (event: HouseholdEvent, chip: Omit<LogisticsChip, 'id'>) => Promise<void>;
@@ -66,6 +73,15 @@ interface BoardScreenProps {
 const CHIP_TYPES: ChipType[] = ['driver', 'pickup', 'bring', 'carpool', 'snack', 'custom'];
 const CATEGORIES: EventCategory[] = ['sports', 'school', 'family', 'medical', 'work', 'errands'];
 
+function shiftTimeByMinutes(hhmm: string, deltaMinutes: number): string {
+  const m = hhmm.match(/^(\d{2}):(\d{2})$/);
+  if (!m) return hhmm;
+  const total = Math.min(23 * 60 + 59, Math.max(0, Number(m[1]) * 60 + Number(m[2]) + deltaMinutes));
+  const h = String(Math.floor(total / 60)).padStart(2, '0');
+  const min = String(total % 60).padStart(2, '0');
+  return `${h}:${min}`;
+}
+
 export const BoardScreen: React.FC<BoardScreenProps> = ({
   mode,
   selectedDate,
@@ -74,6 +90,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   events,
   tasks,
   onCreateEvent,
+  onUpdateEvent,
   onDeleteEvent,
   onToggleChip,
   onAddChip,
@@ -94,6 +111,8 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
 
   const [showAddSheet, setShowAddSheet] = useState(false);
   const [showEventModal, setShowEventModal] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [eventMenuId, setEventMenuId] = useState<string | null>(null);
   const [showMoreEventFields, setShowMoreEventFields] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [quickTaskText, setQuickTaskText] = useState('');
@@ -128,6 +147,17 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
         .sort((a, b) => a.startTime.localeCompare(b.startTime)),
     [events, selectedDate]
   );
+
+  const nextPlanDate = useMemo(() => {
+    const upcoming = events
+      .filter((e) => e.date > selectedDate)
+      .sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (upcoming) return upcoming.date;
+    const other = events
+      .filter((e) => e.date !== selectedDate)
+      .sort((a, b) => b.date.localeCompare(a.date))[0];
+    return other ? other.date : null;
+  }, [events, selectedDate]);
 
   const dayTasks = useMemo(
     () =>
@@ -171,6 +201,28 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
     }
   };
 
+  const handleShareEvent = async (ev: HouseholdEvent) => {
+    const roleLines = ev.logisticsChips.map((c) =>
+      c.claimed ? `• ${c.label}: ${c.assignee || 'Covered'}` : `• ${c.label}: Still needed`
+    );
+    const parts = [
+      `${ev.title}`,
+      `${formatReadableDate(ev.date)} · ${formatTime12h(ev.startTime)} – ${formatTime12h(ev.endTime)}`,
+      ev.location ? `📍 ${ev.location}` : '',
+      ev.notes ? `Note: ${ev.notes}` : '',
+      roleLines.length > 0 ? roleLines.join('\n') : '',
+    ].filter(Boolean);
+    const outcome = await shareOrCopyText({
+      title: ev.title,
+      text: parts.join('\n'),
+    });
+    if (outcome === 'shared') {
+      onToast(`Shared "${ev.title}".`);
+    } else if (outcome === 'copied') {
+      onToast(`Copied "${ev.title}" to text or paste.`);
+    }
+  };
+
   const shiftRange = (delta: number) => {
     if (mode === 'day') onSelectDate(addDays(selectedDate, delta));
     else if (mode === 'week') onSelectDate(addDays(selectedDate, delta * 7));
@@ -181,11 +233,39 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   };
 
   const openNewEvent = () => {
+    setEditingEventId(null);
     setEvDate(selectedDate);
     setEvTitle('');
+    setEvStart('17:00');
+    setEvEnd('18:00');
     setEvLocation('');
+    setEvCategory('family');
+    setEvVisibility('family_shared');
     setEvNotes('');
+    setShowMoreEventFields(false);
     setShowEventModal(true);
+  };
+
+  const openEditEvent = (ev: HouseholdEvent) => {
+    setEventMenuId(null);
+    setEditingEventId(ev.id);
+    setEvTitle(ev.title);
+    setEvDate(ev.date);
+    setEvStart(ev.startTime);
+    setEvEnd(ev.endTime);
+    setEvLocation(ev.location || '');
+    setEvCategory(ev.category);
+    setEvVisibility(ev.visibility);
+    setEvNotes(ev.notes || '');
+    setShowMoreEventFields(Boolean(ev.notes || ev.visibility === 'private_busy'));
+    setShowEventModal(true);
+  };
+
+  const handleStartTimeChange = (nextStart: string) => {
+    setEvStart(nextStart);
+    if (/^\d{2}:\d{2}$/.test(nextStart)) {
+      setEvEnd(shiftTimeByMinutes(nextStart, 60));
+    }
   };
 
   const openNewTask = () => {
@@ -197,7 +277,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
 
   const submitEvent = async () => {
     if (!evTitle.trim()) return;
-    await onCreateEvent({
+    const payload = {
       title: evTitle.trim().slice(0, 140),
       date: evDate,
       startTime: evStart,
@@ -205,10 +285,18 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
       location: evLocation.trim().slice(0, 200),
       category: evCategory,
       visibility: evVisibility,
-      source: 'manual',
-      logisticsChips: [],
       notes: evNotes.trim().slice(0, 600),
-    });
+    };
+    if (editingEventId) {
+      await onUpdateEvent(editingEventId, payload);
+    } else {
+      await onCreateEvent({
+        ...payload,
+        source: 'manual',
+        logisticsChips: [],
+      });
+    }
+    setEditingEventId(null);
     setShowEventModal(false);
   };
 
@@ -323,15 +411,34 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 <Ionicons name="calendar-outline" size={28} color={COLORS.inkMuted} />
                 <Text style={styles.emptyTitle}>Nothing planned yet</Text>
                 <Text style={styles.emptyBody}>
-                  Add a plan here, or send texts, flyers, and notes to your Inbox.
+                  Add a plan here, start from a Playbook, or drop flyers into your Inbox.
                 </Text>
-                <Pressable style={styles.primaryBtn} onPress={openNewEvent}>
-                  <Ionicons name="add" size={16} color="#FFFFFF" />
-                  <Text style={styles.primaryBtnText}>Add a Plan</Text>
-                </Pressable>
+                <View style={styles.emptyActionsRow}>
+                  <Pressable style={styles.primaryBtn} onPress={openNewEvent}>
+                    <Ionicons name="add" size={16} color="#FFFFFF" />
+                    <Text style={styles.primaryBtnText}>Add a Plan</Text>
+                  </Pressable>
+                  <Pressable style={styles.secondaryBtn} onPress={onOpenPlaybooks}>
+                    <Ionicons name="flash-outline" size={15} color={COLORS.primary} />
+                    <Text style={styles.secondaryBtnText}>Playbooks</Text>
+                  </Pressable>
+                  {nextPlanDate && (
+                    <Pressable
+                      style={styles.secondaryBtn}
+                      onPress={() => onSelectDate(nextPlanDate)}
+                    >
+                      <Ionicons name="arrow-forward-outline" size={15} color={COLORS.inkPrimary} />
+                      <Text style={styles.secondaryBtnText}>
+                        Next: {formatReadableDate(nextPlanDate)}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
               </View>
             ) : (
-              dayEvents.map((ev) => (
+              dayEvents.map((ev) => {
+                const menuOpen = eventMenuId === ev.id;
+                return (
                 <View key={ev.id} style={styles.eventCard}>
                   <View style={styles.eventTopRow}>
                     <View style={styles.timePill}>
@@ -358,18 +465,56 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                       )}
                       <Pressable
                         style={styles.iconBtn}
-                        onPress={() => onPushEventToCalendar(ev)}
-                        accessibilityLabel={`Add ${ev.title} to Google Calendar`}
+                        onPress={() => setEventMenuId(menuOpen ? null : ev.id)}
+                        accessibilityLabel={`More actions for ${ev.title}`}
                       >
-                        <Ionicons name="cloud-upload-outline" size={15} color={COLORS.slate} />
+                        <Ionicons name="ellipsis-horizontal" size={16} color={COLORS.inkSecondary} />
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  {menuOpen && (
+                    <View style={styles.eventActionBar}>
+                      {!ev.sharedToken && (
+                        <Pressable style={styles.eventActionPill} onPress={() => openEditEvent(ev)}>
+                          <Ionicons name="create-outline" size={14} color={COLORS.primary} />
+                          <Text style={[styles.eventActionText, { color: COLORS.primary }]}>Edit</Text>
+                        </Pressable>
+                      )}
+                      <Pressable
+                        style={styles.eventActionPill}
+                        onPress={() => {
+                          setEventMenuId(null);
+                          void handleShareEvent(ev);
+                        }}
+                      >
+                        <Ionicons name="share-outline" size={14} color={COLORS.inkPrimary} />
+                        <Text style={styles.eventActionText}>Share</Text>
+                      </Pressable>
+                      <Pressable
+                        style={styles.eventActionPill}
+                        onPress={() => {
+                          setEventMenuId(null);
+                          onPushEventToCalendar(ev);
+                        }}
+                      >
+                        <Ionicons name="cloud-upload-outline" size={14} color={COLORS.slate} />
+                        <Text style={styles.eventActionText}>Google Cal</Text>
                       </Pressable>
                       {!ev.sharedToken && (
-                        <Pressable style={styles.iconBtn} onPress={() => onDeleteEvent(ev.id)}>
-                          <Ionicons name="trash-outline" size={15} color={COLORS.inkMuted} />
+                        <Pressable
+                          style={styles.eventActionPill}
+                          onPress={() => {
+                            setEventMenuId(null);
+                            void onDeleteEvent(ev.id);
+                          }}
+                        >
+                          <Ionicons name="trash-outline" size={14} color={COLORS.error} />
+                          <Text style={[styles.eventActionText, { color: COLORS.error }]}>Delete</Text>
                         </Pressable>
                       )}
                     </View>
-                  </View>
+                  )}
 
                   <Text style={styles.eventTitle}>{ev.title}</Text>
 
@@ -443,7 +588,8 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                     )}
                   </View>
                 </View>
-              ))
+                );
+              })
             )}
           </View>
 
@@ -704,7 +850,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
           <View style={styles.modalCard}>
             <ScrollView>
               <View style={styles.modalHeader}>
-                <Text style={styles.cardTitle}>Add a Plan</Text>
+                <Text style={styles.cardTitle}>{editingEventId ? 'Edit Plan' : 'Add a Plan'}</Text>
                 <Pressable onPress={() => setShowEventModal(false)}>
                   <Ionicons name="close" size={20} color={COLORS.inkSecondary} />
                 </Pressable>
@@ -722,7 +868,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
               <View style={styles.twoCol}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>Starts</Text>
-                  <DateTimeInput mode="time" value={evStart} onChange={setEvStart} />
+                  <DateTimeInput mode="time" value={evStart} onChange={handleStartTimeChange} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>Ends</Text>
@@ -798,7 +944,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                   <Text style={styles.secondaryBtnText}>Cancel</Text>
                 </Pressable>
                 <Pressable style={styles.primaryBtn} onPress={submitEvent}>
-                  <Text style={styles.primaryBtnText}>Save Plan</Text>
+                  <Text style={styles.primaryBtnText}>{editingEventId ? 'Save Changes' : 'Save Plan'}</Text>
                 </Pressable>
               </View>
             </ScrollView>
@@ -1420,5 +1566,37 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.primary,
+  },
+  emptyActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  eventActionBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderSubtle,
+  },
+  eventActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  eventActionText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
   },
 });

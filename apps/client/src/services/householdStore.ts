@@ -103,6 +103,23 @@ export const householdStore = {
     }
   },
 
+  async updateEvent(
+    eventId: string,
+    patch: Pick<
+      HouseholdEvent,
+      'title' | 'date' | 'startTime' | 'endTime' | 'location' | 'category' | 'visibility' | 'notes'
+    >
+  ): Promise<void> {
+    try {
+      await updateDoc(doc(db, 'events', eventId), {
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `events/${eventId}`);
+    }
+  },
+
   async deleteEvent(eventId: string): Promise<void> {
     try {
       await deleteDoc(doc(db, 'events', eventId));

@@ -94,6 +94,7 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
   const isWide = width >= 820;
 
   const [selectedPreset, setSelectedPreset] = useState<PaperPreset>(PAPER_PRESETS[0]);
+  const activePresetRef = useRef<PaperPreset>(PAPER_PRESETS[0]);
   const [counterNote, setCounterNote] = useState('');
   const [showNoteComposer, setShowNoteComposer] = useState(false);
   const [preparedPhoto, setPreparedPhoto] = useState<PreparedPhoto | null>(null);
@@ -172,7 +173,10 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
   };
 
   const triggerFilePicker = (preset?: PaperPreset) => {
-    if (preset) setSelectedPreset(preset);
+    if (preset) {
+      setSelectedPreset(preset);
+      activePresetRef.current = preset;
+    }
     if (Platform.OS === 'web' && fileInputRef.current) {
       fileInputRef.current.click();
     } else {
@@ -217,7 +221,7 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Hidden native file input for 1-tap camera / photo upload */}
+      {/* Hidden native file input for 1-tap camera / photo upload (auto-scans immediately) */}
       {Platform.OS === 'web' && (
         <input
           ref={fileInputRef}
@@ -226,12 +230,23 @@ export const PaperBridgeScreen: React.FC<PaperBridgeScreenProps> = ({
           style={{ display: 'none' }}
           onChange={async (e) => {
             const file = e.target.files?.[0];
-            if (file) {
-              const ready = await preparePhotoForUpload(file);
-              setPreparedPhoto(ready);
-              setShowNoteComposer(true);
-            }
             e.target.value = '';
+            if (!file || submitting) return;
+            const preset = activePresetRef.current;
+            setSubmitting(true);
+            try {
+              onToast?.(`Scanning ${preset.label.toLowerCase()}…`);
+              const ready = await preparePhotoForUpload(file);
+              await onIngestPaperPhoto({
+                imageBase64: ready.base64,
+                mimeType: ready.mimeType,
+                fileName: ready.fileName,
+                sourceType: preset.sourceType,
+                rawNote: preset.hint,
+              });
+            } finally {
+              setSubmitting(false);
+            }
           }}
         />
       )}

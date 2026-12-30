@@ -29,7 +29,7 @@ import type {
 
 export function useHousehold(
   selectedDate: string,
-  onToast: (msg: string) => void,
+  onToast: (msg: string, action?: { label: string; onPress: () => void }) => void,
   onQueuedTriage: () => void
 ) {
   const [user, setUser] = useState<User | null>(null);
@@ -330,11 +330,45 @@ export function useHousehold(
       onToast('Added to your family calendar.');
     },
 
+    updateEvent: async (
+      eventId: string,
+      patch: Pick<
+        HouseholdEvent,
+        'title' | 'date' | 'startTime' | 'endTime' | 'location' | 'category' | 'visibility' | 'notes'
+      >
+    ) => {
+      const u = await ensureSignedIn();
+      if (!u) return;
+      await householdStore.updateEvent(eventId, patch);
+      onToast('Updated plan.');
+    },
+
     deleteEvent: async (eventId: string) => {
       const u = await ensureSignedIn();
       if (!u) return;
+      const existing = events.find((e) => e.id === eventId);
       await householdStore.deleteEvent(eventId);
-      onToast('Removed from calendar.');
+      if (existing) {
+        const {
+          id: _id,
+          ownerId: _ownerId,
+          createdAt: _createdAt,
+          updatedAt: _updatedAt,
+          sharedToken: _sharedToken,
+          sharedGroupLabel: _sharedGroupLabel,
+          ...rest
+        } = existing;
+        onToast(`Removed "${existing.title}".`, {
+          label: 'Undo',
+          onPress: () => {
+            void householdStore.createEvent(u.uid, rest).then(() => {
+              onToast(`Restored "${existing.title}".`);
+            });
+          },
+        });
+      } else {
+        onToast('Removed from calendar.');
+      }
     },
 
     toggleChip: async (event: HouseholdEvent, chipId: string) => {
@@ -411,8 +445,27 @@ export function useHousehold(
     deleteTask: async (taskId: string) => {
       const u = await ensureSignedIn();
       if (!u) return;
+      const existing = tasks.find((t) => t.id === taskId);
       await householdStore.deleteTask(taskId);
-      onToast('Removed reminder.');
+      if (existing) {
+        const {
+          id: _id,
+          ownerId: _ownerId,
+          createdAt: _createdAt,
+          updatedAt: _updatedAt,
+          ...rest
+        } = existing;
+        onToast(`Removed "${existing.title}".`, {
+          label: 'Undo',
+          onPress: () => {
+            void householdStore.createTask(u.uid, rest).then(() => {
+              onToast(`Restored "${existing.title}".`);
+            });
+          },
+        });
+      } else {
+        onToast('Removed reminder.');
+      }
     },
 
     clearAllTasks: async () => {

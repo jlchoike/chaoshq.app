@@ -94,7 +94,10 @@ function AuthenticatedApp() {
     }
     return formatDateISO(new Date());
   });
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    action?: { label: string; onPress: () => void };
+  } | null>(null);
   const [guideState, setGuideState] = useState(() => loadPersistedGuideState());
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => isRunningStandalone());
@@ -146,9 +149,13 @@ function AuthenticatedApp() {
     setGuideState(replayAllGuides());
   };
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3400);
+  const showToast = (msg: string, action?: { label: string; onPress: () => void }) => {
+    const nextToast = { message: msg, action };
+    setToast(nextToast);
+    setTimeout(
+      () => setToast((cur) => (cur === nextToast ? null : cur)),
+      action ? 5800 : 3400
+    );
   };
 
   const household = useHousehold(selectedDate, showToast, () => setActiveTab('triage'));
@@ -317,7 +324,15 @@ function AuthenticatedApp() {
 
       <View style={[styles.topHeader, isCompact && styles.topHeaderCompact]} nativeID="top-header">
         <View style={[styles.headerInner, isCompact && { gap: 6 }]}>
-          <View style={styles.brandLockup}>
+          <Pressable
+            style={styles.brandLockup}
+            onPress={() => {
+              setActiveTab('day');
+              setSelectedDate(formatDateISO(new Date()));
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Return to Today"
+          >
             <BrandLogo
               size={isDesktop ? 'md' : 'sm'}
               tagline={isWideDesktop ? 'Family schedule, minus the chaos' : undefined}
@@ -331,7 +346,7 @@ function AuthenticatedApp() {
                 ) : undefined
               }
             />
-          </View>
+          </Pressable>
 
           {isDesktop && (
             <View style={styles.desktopNav}>
@@ -518,6 +533,7 @@ function AuthenticatedApp() {
             events={household.events}
             tasks={household.tasks}
             onCreateEvent={household.createEvent}
+            onUpdateEvent={household.updateEvent}
             onDeleteEvent={household.deleteEvent}
             onToggleChip={(event, chipId) => {
               setGuideState((cur) => dismissScreenTip(cur, 'day'));
@@ -710,7 +726,19 @@ function AuthenticatedApp() {
 
       {toast && (
         <View style={styles.toast} nativeID="toast-bar">
-          <Text style={styles.toastText}>{toast}</Text>
+          <Text style={styles.toastText}>{toast.message}</Text>
+          {toast.action && (
+            <Pressable
+              style={styles.toastActionBtn}
+              onPress={() => {
+                const fn = toast.action?.onPress;
+                setToast(null);
+                fn?.();
+              }}
+            >
+              <Text style={styles.toastActionText}>{toast.action.label}</Text>
+            </Pressable>
+          )}
         </View>
       )}
     </SafeAreaView>
@@ -796,6 +824,25 @@ const styles = StyleSheet.create({
   mobileNavLabelActive: { color: COLORS.primary, fontWeight: '700' },
   mobileBadge: { position: 'absolute', top: -4, right: -10, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 999, backgroundColor: COLORS.triage, alignItems: 'center', justifyContent: 'center' },
   mobileBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
-  toast: { position: 'absolute', bottom: 72, right: 16, backgroundColor: COLORS.inkPrimary, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
-  toastText: { color: '#FFFFFF', fontSize: 13, fontWeight: '500' },
+  toast: {
+    position: 'absolute',
+    bottom: 72,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.inkPrimary,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    maxWidth: 380,
+  },
+  toastText: { color: '#FFFFFF', fontSize: 13, fontWeight: '500', flexShrink: 1 },
+  toastActionBtn: {
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  toastActionText: { color: '#99EFE5', fontSize: 12.5, fontWeight: '700' },
 });
