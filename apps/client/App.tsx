@@ -465,7 +465,7 @@ function AuthenticatedApp() {
         {household.authReady && !household.user && (
           <View style={styles.previewBanner} nativeID="preview-banner">
             <Text style={[styles.previewText, { flex: 1, minWidth: 180 }]}>
-              <Text style={{ fontWeight: '700' }}>Sample Week</Text> · Tap any amber spot to claim it.
+              <Text style={{ fontWeight: '700' }}>Preview Ideas</Text> · Sample suggestions to show how it works. Sign in to add your own.
             </Text>
             <Pressable
               style={styles.discoverPill}

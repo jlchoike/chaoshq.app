@@ -92,8 +92,8 @@ export const WELCOME_STEPS: WelcomeStep[] = [
 export const PREVIEW_WELCOME_STEPS: WelcomeStep[] = [
   {
     id: 'welcome',
-    title: 'Explore ChaosHQ with a Sample Family Week',
-    body: 'You’re browsing a live sample week (school drop-offs, soccer, dentist, and family dinner) so you can see how ChaosHQ tames a real household schedule.',
+    title: 'Explore ChaosHQ with Sample Ideas',
+    body: 'You’re browsing a few lightweight sample suggestions (pickup, practice, and a prep reminder) so you can see how ChaosHQ keeps your week calm.',
     highlight: 'Click around freely — nothing is saved until you sign in with Google to start your own clean family calendar.',
     targetTab: 'day',
     icon: 'home-outline',
