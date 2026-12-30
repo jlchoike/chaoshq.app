@@ -19,13 +19,11 @@ import { GoogleAuthorizeButton } from '../components/GoogleAuthorizeButton';
 interface TriageScreenProps {
   diffs: TriageDiff[];
   events: HouseholdEvent[];
-  isSignedIn: boolean;
   workspaceAuthorized: boolean;
   workspaceBusy: boolean;
   onAuthorizeWorkspace: () => Promise<void>;
   onPullGoogleCalendar: () => Promise<void>;
   onPullGoogleTasks: () => Promise<void>;
-  onOpenPurgeCalendars: () => void;
   onIngestRaw: (rawInput: string, sourceType: TriageSourceType) => Promise<void>;
   onIngestPhoto: (params: {
     imageBase64: string;
@@ -67,13 +65,11 @@ const STATUS_TABS: { id: TriageStatus; label: string }[] = [
 export const TriageScreen: React.FC<TriageScreenProps> = ({
   diffs,
   events,
-  isSignedIn,
   workspaceAuthorized,
   workspaceBusy,
   onAuthorizeWorkspace,
   onPullGoogleCalendar,
   onPullGoogleTasks,
-  onOpenPurgeCalendars,
   onIngestRaw,
   onIngestPhoto,
   onApproveAllPending,
@@ -207,19 +203,6 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                 <Text style={styles.secondaryBtnText}>Google Tasks</Text>
               </Pressable>
             </>
-          )}
-          {isSignedIn && (
-            <Pressable
-              style={[styles.secondaryBtn, { borderColor: COLORS.errorBg }]}
-              onPress={onOpenPurgeCalendars}
-              disabled={workspaceBusy}
-              accessibilityLabel="Purge calendars to reimport"
-            >
-              <Ionicons name="trash-outline" size={14} color={COLORS.error} />
-              <Text style={[styles.secondaryBtnText, { color: COLORS.error }]}>
-                {width < 460 ? 'Purge' : 'Purge & Reimport'}
-              </Text>
-            </Pressable>
           )}
         </View>
       </View>

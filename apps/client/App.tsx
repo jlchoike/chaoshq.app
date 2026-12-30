@@ -20,6 +20,7 @@ import type { NavTab } from './src/types';
 import type { PlaybookId } from './src/services/playbooks';
 import { formatDateISO } from './src/utils/schedule';
 import { WorkspaceConfirmModal } from './src/components/WorkspaceConfirmModal';
+import { AccountModal } from './src/components/AccountModal';
 import { AccountResetModal } from './src/components/AccountResetModal';
 import { WelcomeTourModal } from './src/components/WelcomeTourModal';
 import { ScreenGuideOverlay } from './src/components/ScreenGuideOverlay';
@@ -109,6 +110,7 @@ function AuthenticatedApp() {
   const [playbookModalOpen, setPlaybookModalOpen] = useState(false);
   const [playbookInitialTemplateId, setPlaybookInitialTemplateId] = useState<PlaybookId | null>(null);
   const [quickStartModalOpen, setQuickStartModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [resetModalScope, setResetModalScope] = useState<PurgeScope | null>(null);
 
   const openPlaybooks = (templateId?: PlaybookId) => {
@@ -414,13 +416,20 @@ function AuthenticatedApp() {
 
             {household.user ? (
               <Pressable
-                style={[styles.secondaryBtn, isCompact && styles.compactAuthBtn]}
-                onPress={household.signOut}
+                style={[styles.accountBtn, isCompact && styles.compactIconBtn]}
+                onPress={() => setAccountModalOpen(true)}
+                accessibilityLabel="Open Account and Data settings"
               >
-                <Ionicons name="log-out-outline" size={15} color={COLORS.inkPrimary} />
-                <Text style={styles.secondaryBtnText} numberOfLines={1}>
-                  Sign out
-                </Text>
+                <View style={styles.accountAvatar}>
+                  <Text style={styles.accountAvatarText}>
+                    {(household.user.displayName?.[0] || household.user.email?.[0] || 'A').toUpperCase()}
+                  </Text>
+                </View>
+                {!isCompact && (
+                  <Text style={styles.secondaryBtnText} numberOfLines={1}>
+                    {household.user.displayName?.split(' ')[0] || 'Account'}
+                  </Text>
+                )}
               </Pressable>
             ) : (
               <Pressable
@@ -619,13 +628,11 @@ function AuthenticatedApp() {
           <TriageScreen
             diffs={household.triageDiffs}
             events={household.events}
-            isSignedIn={Boolean(household.user)}
             workspaceAuthorized={household.workspaceAuthorized}
             workspaceBusy={household.workspaceBusy}
             onAuthorizeWorkspace={household.authorizeWorkspace}
             onPullGoogleCalendar={household.pullFromGoogleCalendar}
             onPullGoogleTasks={household.pullFromGoogleTasks}
-            onOpenPurgeCalendars={() => setResetModalScope('calendars')}
             onIngestRaw={household.ingestRaw}
             onIngestPhoto={household.ingestPhoto}
             onApproveAllPending={household.approveAllPendingDiffs}
@@ -655,17 +662,10 @@ function AuthenticatedApp() {
           <RemindersScreen
             prefs={household.reminderPrefs}
             events={household.events}
-            ownedEventsCount={household.ownedEventsCount}
-            tasksCount={household.tasks.length}
             triageDiffs={household.triageDiffs}
             user={household.user}
             installMode={installMode}
-            lastPurgeUndo={household.lastPurgeUndo}
-            purgeBusy={household.purgeBusy}
             onOpenInstallGuide={() => setInstallModalOpen(true)}
-            onOpenResetModal={(scope) => setResetModalScope(scope)}
-            onUndoLastPurge={household.undoLastPurge}
-            onDismissPurgeUndo={household.dismissPurgeUndo}
             onToast={showToast}
             onSavePrefs={household.saveReminderPrefs}
             onDeepLink={(mode, dateISO) => {
@@ -681,6 +681,26 @@ function AuthenticatedApp() {
         busy={household.workspaceBusy}
         onCancel={household.cancelWorkspaceMutation}
         onConfirm={household.confirmWorkspaceMutation}
+      />
+
+      <AccountModal
+        visible={accountModalOpen}
+        user={household.user}
+        ownedEventsCount={household.ownedEventsCount}
+        triageCount={household.triageDiffs.length}
+        tasksCount={household.tasks.length}
+        workspaceAuthorized={household.workspaceAuthorized}
+        workspaceBusy={household.workspaceBusy}
+        purgeBusy={household.purgeBusy}
+        lastPurgeUndo={household.lastPurgeUndo}
+        onClose={() => setAccountModalOpen(false)}
+        onSignOut={household.signOut}
+        onAuthorizeWorkspace={household.authorizeWorkspace}
+        onPullGoogleCalendar={household.pullFromGoogleCalendar}
+        onOpenResetModal={(scope) => setResetModalScope(scope)}
+        onUndoLastPurge={household.undoLastPurge}
+        onDismissPurgeUndo={household.dismissPurgeUndo}
+        onOpenHeadsUp={() => setActiveTab('reminders')}
       />
 
       <AccountResetModal
@@ -897,6 +917,9 @@ const styles = StyleSheet.create({
   primaryBtnText: { color: COLORS.onPrimary, fontSize: 13, fontWeight: '700' },
   secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 34, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 11, borderRadius: 10 },
   secondaryBtnText: { color: COLORS.inkPrimary, fontSize: 13, fontWeight: '600' },
+  accountBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 34, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderStrong, paddingLeft: 5, paddingRight: 11, borderRadius: 999 },
+  accountAvatar: { width: 24, height: 24, borderRadius: 12, backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center' },
+  accountAvatarText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' },
   triageBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 34, backgroundColor: COLORS.triage, paddingHorizontal: 12, borderRadius: 10 },
   mainContainer: { width: '100%', maxWidth: 1152, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 20, paddingBottom: 36, gap: 16 },
   previewBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.surfaceLow, borderWidth: 1, borderColor: COLORS.borderStrong, borderRadius: 16, padding: 12 },
