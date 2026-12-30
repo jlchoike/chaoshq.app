@@ -79,6 +79,43 @@ func (s *Server) handleJoinHousehold(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleTransferHouseholdOwnership(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		TargetUID string `json:"targetUid"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+	targetUID := strings.TrimSpace(body.TargetUID)
+	if targetUID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "targetUid is required"})
+		return
+	}
+	h, err := s.Store.TransferHouseholdOwnership(r.Context(), uid, targetUID, s.now().UTC().Format(time.RFC3339))
+	if err != nil {
+		statusCode := http.StatusBadRequest
+		if errors.Is(err, store.ErrHouseholdNotFound) {
+			statusCode = http.StatusNotFound
+		} else if strings.Contains(err.Error(), "forbidden") {
+			statusCode = http.StatusForbidden
+		}
+		writeJSON(w, statusCode, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":           true,
+		"household":    h,
+		"emailAddress": fmt.Sprintf("inbox+%s@chaoshq.app", h.EmailAlias),
+		"invitePath":   fmt.Sprintf("/?join=%s", h.InviteCode),
+		"maxMembers":   store.MaxHouseholdMembers,
+	})
+}
+
 func (s *Server) handleListMagicLinks(w http.ResponseWriter, r *http.Request) {
 	uid, ok := s.requireAuth(w, r)
 	if !ok {

@@ -16,6 +16,7 @@ interface HouseholdInfo {
   household: {
     id: string;
     name: string;
+    ownerId?: string;
     members: { uid: string; name: string; email: string; role: string }[];
     inviteCode: string;
     emailAlias: string;
@@ -84,6 +85,7 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
     sms: { configured: boolean; mode: string };
   } | null>(null);
   const [busyGroupAction, setBusyGroupAction] = useState<string | null>(null);
+  const [confirmTransferKey, setConfirmTransferKey] = useState<string | null>(null);
   const [linkLabel, setLinkLabel] = useState('Grandma & Carpool');
   const [linkPerm, setLinkPerm] = useState<MagicLinkItem['permission']>('claim_logistics');
   const [creatingLink, setCreatingLink] = useState(false);
@@ -320,6 +322,65 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
     }
   };
 
+  const handleTransferHouseholdOwner = async (targetUid: string, targetName: string) => {
+    if (!user || busyGroupAction) return;
+    setBusyGroupAction(`hh-transfer:${targetUid}`);
+    setConfirmTransferKey(null);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/v1/household/transfer-owner', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ targetUid }),
+      });
+      const body = (await res.json().catch(() => ({}))) as Partial<HouseholdInfo> & { error?: string };
+      if (!res.ok || !body.household) {
+        onToast(body.error || 'Could not transfer household ownership.');
+        return;
+      }
+      setHouseholdInfo((prev) =>
+        prev
+          ? {
+              ...prev,
+              household: body.household!,
+            }
+          : null
+      );
+      onToast(`Transferred household ownership to ${targetName}.`);
+    } finally {
+      setBusyGroupAction(null);
+    }
+  };
+
+  const handleTransferGroupOwner = async (group: SharedGroupItem, targetUid: string, targetName: string) => {
+    if (!user || busyGroupAction) return;
+    setBusyGroupAction(`sg-transfer:${group.token}:${targetUid}`);
+    setConfirmTransferKey(null);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/v1/shared-groups/${encodeURIComponent(group.token)}/transfer-owner`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ targetUid }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { group?: SharedGroupItem; error?: string };
+      if (!res.ok || !body.group) {
+        onToast(body.error || 'Could not transfer group ownership.');
+        return;
+      }
+      setSharedGroups((prev) => prev.map((g) => (g.token === group.token ? body.group! : g)));
+      onToast(`Transferred "${group.label}" ownership to ${targetName}. You are now a Co-Organizer.`);
+    } finally {
+      setBusyGroupAction(null);
+    }
+  };
+
   return (
     <View style={styles.section}>
       {/* 1. Heads-Up Phone Alerts (Web Push) */}
@@ -502,14 +563,56 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
             Invite your partner or family members to share the live board, Who's On It? spots, and Inbox.
           </Text>
 
-          <View style={styles.memberList}>
-            {householdInfo.household.members.map((m) => (
-              <View key={m.uid} style={styles.memberChip}>
-                <Text style={styles.memberText}>
-                  {m.name || m.email || 'Member'} {m.role === 'owner' ? '· Admin' : ''}
-                </Text>
-              </View>
-            ))}
+          <View style={{ gap: 6 }}>
+            {householdInfo.household.members.map((m) => {
+              const isHouseholdOwner =
+                householdInfo.household.ownerId === user.uid ||
+                householdInfo.household.members.some((mem) => mem.uid === user.uid && mem.role === 'owner');
+              const canTransfer = isHouseholdOwner && m.uid !== user.uid && m.role !== 'owner';
+              const transferKey = `hh:${m.uid}`;
+              const confirming = confirmTransferKey === transferKey;
+              const displayName = m.name || m.email || 'Member';
+              return (
+                <View
+                  key={m.uid}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}
+                >
+                  <View style={styles.memberChip}>
+                    <Text style={styles.memberText}>
+                      {displayName} {m.role === 'owner' ? '· Owner' : '· Member'}
+                    </Text>
+                  </View>
+                  {canTransfer && (
+                    <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                      {confirming ? (
+                        <>
+                          <Pressable
+                            style={[styles.miniBtn, { backgroundColor: COLORS.triageBg, borderColor: COLORS.triageBorder }]}
+                            onPress={() => handleTransferHouseholdOwner(m.uid, displayName)}
+                            disabled={busyGroupAction === `hh-transfer:${m.uid}`}
+                          >
+                            <Text style={[styles.miniBtnText, { color: COLORS.triage }]}>
+                              {busyGroupAction === `hh-transfer:${m.uid}` ? 'Transferring...' : 'Confirm Transfer'}
+                            </Text>
+                          </Pressable>
+                          <Pressable style={styles.miniBtn} onPress={() => setConfirmTransferKey(null)}>
+                            <Text style={styles.miniBtnText}>Cancel</Text>
+                          </Pressable>
+                        </>
+                      ) : (
+                        <Pressable
+                          style={styles.miniBtn}
+                          onPress={() => setConfirmTransferKey(transferKey)}
+                          disabled={Boolean(busyGroupAction)}
+                        >
+                          <Text style={styles.miniBtnText}>Make Owner</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  )}
+                </View>
+              );
+            })}
           </View>
 
           <View style={styles.btnRow}>
@@ -549,7 +652,7 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
             </View>
           </View>
           <Text style={styles.desc}>
-            Carpools you host or follow. Promote a neighbor to Co-Organizer so they can extend the schedule too — everyone's private family calendar stays separate.
+            Carpools you host or follow. Promote a neighbor to Co-Organizer or transfer ownership — everyone's private family calendar stays separate.
           </Text>
           {sharedGroups.map((group) => {
             const isAdmin = group.ownerId === user.uid || (group.adminUids || []).includes(user.uid);
@@ -596,26 +699,58 @@ export const FamilySharingPanel: React.FC<FamilySharingPanelProps> = ({
                         ? 'Co-Organizer'
                         : 'Member';
                     const canPromote = isAdmin && m.uid !== group.ownerId && m.uid !== user.uid;
+                    const canTransferGroup = isOwner && m.uid !== group.ownerId && m.uid !== user.uid;
                     const isCoOrg = m.role === 'co_organizer';
+                    const transferKey = `sg:${group.token}:${m.uid}`;
+                    const confirming = confirmTransferKey === transferKey;
+                    const displayName = m.name || m.email || 'Parent';
                     return (
                       <View
                         key={m.uid}
-                        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+                        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}
                       >
                         <Text style={{ fontSize: 12, color: COLORS.inkPrimary, fontWeight: '600' }}>
-                          {m.name || m.email || 'Parent'} · <Text style={{ color: COLORS.inkMuted }}>{roleLabel}</Text>
+                          {displayName} · <Text style={{ color: COLORS.inkMuted }}>{roleLabel}</Text>
                         </Text>
-                        {canPromote && (
-                          <Pressable
-                            style={styles.miniBtn}
-                            onPress={() => handleToggleCoOrganizer(group, m.uid, !isCoOrg)}
-                            disabled={busyGroupAction === `${group.token}:${m.uid}`}
-                          >
-                            <Text style={styles.miniBtnText}>
-                              {isCoOrg ? 'Remove Co-Organizer' : 'Make Co-Organizer'}
-                            </Text>
-                          </Pressable>
-                        )}
+                        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                          {canPromote && !confirming && (
+                            <Pressable
+                              style={styles.miniBtn}
+                              onPress={() => handleToggleCoOrganizer(group, m.uid, !isCoOrg)}
+                              disabled={busyGroupAction === `${group.token}:${m.uid}`}
+                            >
+                              <Text style={styles.miniBtnText}>
+                                {isCoOrg ? 'Remove Co-Organizer' : 'Make Co-Organizer'}
+                              </Text>
+                            </Pressable>
+                          )}
+                          {canTransferGroup && (
+                            confirming ? (
+                              <>
+                                <Pressable
+                                  style={[styles.miniBtn, { backgroundColor: COLORS.triageBg, borderColor: COLORS.triageBorder }]}
+                                  onPress={() => handleTransferGroupOwner(group, m.uid, displayName)}
+                                  disabled={busyGroupAction === `sg-transfer:${group.token}:${m.uid}`}
+                                >
+                                  <Text style={[styles.miniBtnText, { color: COLORS.triage }]}>
+                                    {busyGroupAction === `sg-transfer:${group.token}:${m.uid}` ? 'Transferring...' : 'Confirm Transfer'}
+                                  </Text>
+                                </Pressable>
+                                <Pressable style={styles.miniBtn} onPress={() => setConfirmTransferKey(null)}>
+                                  <Text style={styles.miniBtnText}>Cancel</Text>
+                                </Pressable>
+                              </>
+                            ) : (
+                              <Pressable
+                                style={styles.miniBtn}
+                                onPress={() => setConfirmTransferKey(transferKey)}
+                                disabled={Boolean(busyGroupAction)}
+                              >
+                                <Text style={styles.miniBtnText}>Transfer Owner</Text>
+                              </Pressable>
+                            )
+                          )}
+                        </View>
                       </View>
                     );
                   })}

@@ -153,6 +153,44 @@ func (s *Server) handleSetCoOrganizer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "group": updated})
 }
 
+func (s *Server) handleTransferSharedGroupOwnership(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	token := strings.TrimSpace(r.PathValue("token"))
+	var body struct {
+		TargetUID string `json:"targetUid"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+	targetUID := strings.TrimSpace(body.TargetUID)
+	if targetUID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "targetUid is required"})
+		return
+	}
+	updated, err := s.Store.TransferSharedGroupOwnership(
+		r.Context(),
+		token,
+		uid,
+		targetUID,
+		s.now().UTC().Format(time.RFC3339),
+	)
+	if err != nil {
+		statusCode := http.StatusBadRequest
+		if strings.Contains(err.Error(), "forbidden") {
+			statusCode = http.StatusForbidden
+		} else if strings.Contains(err.Error(), "not found") {
+			statusCode = http.StatusNotFound
+		}
+		writeJSON(w, statusCode, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "group": updated})
+}
+
 // handleExtendSharedGroup lets either the original Organizer OR any promoted
 // Co-Organizer extend a shared carpool/playbook by another N weeks (1..4).
 func (s *Server) handleExtendSharedGroup(w http.ResponseWriter, r *http.Request) {

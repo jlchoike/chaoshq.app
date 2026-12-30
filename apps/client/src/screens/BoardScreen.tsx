@@ -16,6 +16,7 @@ import type {
   ChipType,
   EventCategory,
   HouseholdEvent,
+  HouseholdMemberInfo,
   HouseholdTask,
   LogisticsChip,
   NavTab,
@@ -42,13 +43,20 @@ interface BoardScreenProps {
   onSwitchMode: (mode: Extract<NavTab, 'day' | 'week' | 'month'>) => void;
   events: HouseholdEvent[];
   tasks: HouseholdTask[];
+  householdMembers?: HouseholdMemberInfo[];
+  currentUserName?: string;
   onCreateEvent: (draft: Omit<HouseholdEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   onUpdateEvent: (
     eventId: string,
     patch: Pick<
       HouseholdEvent,
-      'title' | 'date' | 'startTime' | 'endTime' | 'location' | 'category' | 'visibility' | 'notes'
+      'title' | 'date' | 'startTime' | 'endTime' | 'location' | 'category' | 'visibility' | 'notes' | 'planOwner' | 'participants'
     >
+  ) => Promise<void>;
+  onUpdateEventPeople: (
+    eventId: string,
+    planOwner: string,
+    participants: string[]
   ) => Promise<void>;
   onDeleteEvent: (eventId: string) => Promise<void>;
   onToggleChip: (event: HouseholdEvent, chipId: string) => Promise<void>;
@@ -89,8 +97,11 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   onSwitchMode,
   events,
   tasks,
+  householdMembers = [],
+  currentUserName = '',
   onCreateEvent,
   onUpdateEvent,
+  onUpdateEventPeople,
   onDeleteEvent,
   onToggleChip,
   onAddChip,
@@ -118,6 +129,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   const [quickTaskText, setQuickTaskText] = useState('');
   const [showTaskOverflow, setShowTaskOverflow] = useState(false);
   const [chipModalEvent, setChipModalEvent] = useState<HouseholdEvent | null>(null);
+  const [peopleModalEvent, setPeopleModalEvent] = useState<HouseholdEvent | null>(null);
   const scanInputRef = useRef<HTMLInputElement | null>(null);
 
   const [evTitle, setEvTitle] = useState('');
@@ -128,6 +140,13 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   const [evCategory, setEvCategory] = useState<EventCategory>('family');
   const [evVisibility, setEvVisibility] = useState<Visibility>('family_shared');
   const [evNotes, setEvNotes] = useState('');
+  const [evPlanOwner, setEvPlanOwner] = useState('');
+  const [evParticipants, setEvParticipants] = useState<string[]>([]);
+  const [evParticipantDraft, setEvParticipantDraft] = useState('');
+
+  const [pmOwner, setPmOwner] = useState('');
+  const [pmParticipants, setPmParticipants] = useState<string[]>([]);
+  const [pmDraft, setPmDraft] = useState('');
 
   const [tTitle, setTTitle] = useState('');
   const [tDueDate, setTDueDate] = useState(selectedDate);
@@ -139,6 +158,64 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   const [chipType, setChipType] = useState<ChipType>('driver');
   const [chipLabel, setChipLabel] = useState('');
   const [chipAssignee, setChipAssignee] = useState('');
+
+  const suggestedPeople = useMemo(() => {
+    const seen = new Set<string>();
+    const names: string[] = [];
+    const pushName = (raw?: string) => {
+      const cleaned = (raw || '').trim().slice(0, 60);
+      if (!cleaned) return;
+      const key = cleaned.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      names.push(cleaned);
+    };
+    if (currentUserName) pushName(currentUserName.split(' ')[0]);
+    for (const m of householdMembers) {
+      pushName(m.name ? m.name.split(' ')[0] : m.email.split('@')[0]);
+    }
+    for (const ev of events) {
+      if (ev.planOwner) pushName(ev.planOwner);
+      for (const p of ev.participants || []) pushName(p);
+    }
+    return names.slice(0, 12);
+  }, [currentUserName, householdMembers, events]);
+
+  const addParticipantToList = (
+    raw: string,
+    list: string[],
+    setter: React.Dispatch<React.SetStateAction<string[]>>
+  ) => {
+    const parts = raw
+      .split(',')
+      .map((s) => s.trim().slice(0, 60))
+      .filter(Boolean);
+    if (parts.length === 0) return;
+    const seen = new Set(list.map((p) => p.toLowerCase()));
+    const next = [...list];
+    for (const p of parts) {
+      if (next.length >= 20) break;
+      const key = p.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        next.push(p);
+      }
+    }
+    setter(next);
+  };
+
+  const toggleParticipantInList = (
+    name: string,
+    list: string[],
+    setter: React.Dispatch<React.SetStateAction<string[]>>
+  ) => {
+    const key = name.toLowerCase();
+    if (list.some((p) => p.toLowerCase() === key)) {
+      setter(list.filter((p) => p.toLowerCase() !== key));
+    } else if (list.length < 20) {
+      setter([...list, name]);
+    }
+  };
 
   const dayEvents = useMemo(
     () =>
@@ -209,6 +286,8 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
       `${ev.title}`,
       `${formatReadableDate(ev.date)} · ${formatTime12h(ev.startTime)} – ${formatTime12h(ev.endTime)}`,
       ev.location ? `📍 ${ev.location}` : '',
+      ev.planOwner ? `Owner: ${ev.planOwner}` : '',
+      ev.participants && ev.participants.length > 0 ? `Participants: ${ev.participants.join(', ')}` : '',
       ev.notes ? `Note: ${ev.notes}` : '',
       roleLines.length > 0 ? roleLines.join('\n') : '',
     ].filter(Boolean);
@@ -242,6 +321,9 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
     setEvCategory('family');
     setEvVisibility('family_shared');
     setEvNotes('');
+    setEvPlanOwner(currentUserName ? currentUserName.split(' ')[0] : '');
+    setEvParticipants([]);
+    setEvParticipantDraft('');
     setShowMoreEventFields(false);
     setShowEventModal(true);
   };
@@ -257,8 +339,37 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
     setEvCategory(ev.category);
     setEvVisibility(ev.visibility);
     setEvNotes(ev.notes || '');
+    setEvPlanOwner(ev.planOwner || '');
+    setEvParticipants(ev.participants ? [...ev.participants] : []);
+    setEvParticipantDraft('');
     setShowMoreEventFields(Boolean(ev.notes || ev.visibility === 'private_busy'));
     setShowEventModal(true);
+  };
+
+  const openPeopleModal = (ev: HouseholdEvent) => {
+    setEventMenuId(null);
+    setPeopleModalEvent(ev);
+    setPmOwner(ev.planOwner || '');
+    setPmParticipants(ev.participants ? [...ev.participants] : []);
+    setPmDraft('');
+  };
+
+  const submitPeopleModal = async () => {
+    if (!peopleModalEvent) return;
+    let nextParticipants = [...pmParticipants];
+    if (pmDraft.trim()) {
+      const seen = new Set(nextParticipants.map((p) => p.toLowerCase()));
+      for (const part of pmDraft.split(',').map((s) => s.trim().slice(0, 60)).filter(Boolean)) {
+        if (nextParticipants.length >= 20) break;
+        if (!seen.has(part.toLowerCase())) {
+          seen.add(part.toLowerCase());
+          nextParticipants.push(part);
+        }
+      }
+    }
+    const targetId = peopleModalEvent.id;
+    setPeopleModalEvent(null);
+    await onUpdateEventPeople(targetId, pmOwner.trim().slice(0, 60), nextParticipants);
   };
 
   const handleStartTimeChange = (nextStart: string) => {
@@ -277,6 +388,17 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
 
   const submitEvent = async () => {
     if (!evTitle.trim()) return;
+    let finalParticipants = [...evParticipants];
+    if (evParticipantDraft.trim()) {
+      const seen = new Set(finalParticipants.map((p) => p.toLowerCase()));
+      for (const part of evParticipantDraft.split(',').map((s) => s.trim().slice(0, 60)).filter(Boolean)) {
+        if (finalParticipants.length >= 20) break;
+        if (!seen.has(part.toLowerCase())) {
+          seen.add(part.toLowerCase());
+          finalParticipants.push(part);
+        }
+      }
+    }
     const payload = {
       title: evTitle.trim().slice(0, 140),
       date: evDate,
@@ -286,6 +408,8 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
       category: evCategory,
       visibility: evVisibility,
       notes: evNotes.trim().slice(0, 600),
+      planOwner: evPlanOwner.trim().slice(0, 60),
+      participants: finalParticipants,
     };
     if (editingEventId) {
       await onUpdateEvent(editingEventId, payload);
@@ -481,6 +605,12 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                           <Text style={[styles.eventActionText, { color: COLORS.primary }]}>Edit</Text>
                         </Pressable>
                       )}
+                      {!ev.sharedToken && (
+                        <Pressable style={styles.eventActionPill} onPress={() => openPeopleModal(ev)}>
+                          <Ionicons name="people-outline" size={14} color={COLORS.slate} />
+                          <Text style={[styles.eventActionText, { color: COLORS.slate }]}>Owner &amp; People</Text>
+                        </Pressable>
+                      )}
                       <Pressable
                         style={styles.eventActionPill}
                         onPress={() => {
@@ -525,6 +655,38 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                       {ev.notes || ''}
                     </Text>
                   ) : null}
+
+                  {(ev.planOwner || (ev.participants && ev.participants.length > 0)) && (
+                    <View style={[styles.chipsRow, { marginTop: 8 }]}>
+                      {ev.planOwner ? (
+                        <Pressable
+                          style={[styles.chip, { backgroundColor: COLORS.slateBg, borderColor: COLORS.slateBorder }]}
+                          onPress={() => {
+                            if (!ev.sharedToken) openPeopleModal(ev);
+                          }}
+                          disabled={Boolean(ev.sharedToken)}
+                        >
+                          <Ionicons name="person-circle-outline" size={13} color={COLORS.slate} />
+                          <Text style={[styles.chipLabel, { color: COLORS.slate }]}>
+                            Owner: {ev.planOwner}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                      {(ev.participants || []).map((person) => (
+                        <Pressable
+                          key={person}
+                          style={[styles.chip, { backgroundColor: COLORS.subtle, borderColor: COLORS.borderSubtle }]}
+                          onPress={() => {
+                            if (!ev.sharedToken) openPeopleModal(ev);
+                          }}
+                          disabled={Boolean(ev.sharedToken)}
+                        >
+                          <Ionicons name="people-outline" size={12} color={COLORS.inkSecondary} />
+                          <Text style={[styles.chipLabel, { color: COLORS.inkSecondary }]}>{person}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
 
                   {ev.riders && ev.riders.length > 0 && (
                     <View style={{ marginTop: 8, gap: 5 }}>
@@ -581,10 +743,20 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                       </Pressable>
                     ))}
                     {!ev.sharedToken && (
-                      <Pressable style={styles.addChipBtn} onPress={() => setChipModalEvent(ev)}>
-                        <Ionicons name="add" size={13} color={COLORS.inkMuted} />
-                        <Text style={styles.addChipText}>Pitch In</Text>
-                      </Pressable>
+                      <>
+                        <Pressable style={styles.addChipBtn} onPress={() => setChipModalEvent(ev)}>
+                          <Ionicons name="add" size={13} color={COLORS.inkMuted} />
+                          <Text style={styles.addChipText}>Pitch In</Text>
+                        </Pressable>
+                        <Pressable style={styles.addChipBtn} onPress={() => openPeopleModal(ev)}>
+                          <Ionicons name="people-outline" size={13} color={COLORS.inkMuted} />
+                          <Text style={styles.addChipText}>
+                            {ev.planOwner || (ev.participants && ev.participants.length > 0)
+                              ? 'Edit People'
+                              : 'Owner & People'}
+                          </Text>
+                        </Pressable>
+                      </>
                     )}
                   </View>
                 </View>
@@ -884,6 +1056,94 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 maxLength={200}
               />
 
+              <Text style={styles.fieldLabel}>Plan Owner (who's leading this?)</Text>
+              {suggestedPeople.length > 0 && (
+                <View style={[styles.pillPicker, { marginBottom: 6 }]}>
+                  {suggestedPeople.map((name) => {
+                    const active = evPlanOwner.trim().toLowerCase() === name.toLowerCase();
+                    return (
+                      <Pressable
+                        key={`owner-${name}`}
+                        style={[styles.pickerPill, active && styles.pickerPillActive]}
+                        onPress={() => setEvPlanOwner(active ? '' : name)}
+                      >
+                        <Text style={[styles.pickerPillText, active && styles.pickerPillTextActive]}>
+                          {name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+              <TextInput
+                style={styles.input}
+                value={evPlanOwner}
+                onChangeText={setEvPlanOwner}
+                placeholder="e.g., Jamie, Alex, Grandma..."
+                maxLength={60}
+              />
+
+              <Text style={styles.fieldLabel}>Participants (who's going?)</Text>
+              {suggestedPeople.length > 0 && (
+                <View style={[styles.pillPicker, { marginBottom: 6 }]}>
+                  {suggestedPeople.map((name) => {
+                    const active = evParticipants.some((p) => p.toLowerCase() === name.toLowerCase());
+                    return (
+                      <Pressable
+                        key={`part-${name}`}
+                        style={[styles.pickerPill, active && styles.pickerPillActive]}
+                        onPress={() => toggleParticipantInList(name, evParticipants, setEvParticipants)}
+                      >
+                        <Text style={[styles.pickerPillText, active && styles.pickerPillTextActive]}>
+                          {active ? `✓ ${name}` : `+ ${name}`}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+              {evParticipants.length > 0 && (
+                <View style={[styles.pillPicker, { marginBottom: 6 }]}>
+                  {evParticipants.map((person) => (
+                    <Pressable
+                      key={`sel-${person}`}
+                      style={[styles.chip, { backgroundColor: COLORS.slateBg, borderColor: COLORS.slateBorder }]}
+                      onPress={() =>
+                        setEvParticipants((prev) => prev.filter((p) => p.toLowerCase() !== person.toLowerCase()))
+                      }
+                    >
+                      <Text style={[styles.chipLabel, { color: COLORS.slate }]}>{person}</Text>
+                      <Ionicons name="close" size={12} color={COLORS.slate} />
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  value={evParticipantDraft}
+                  onChangeText={setEvParticipantDraft}
+                  placeholder="Add name(s), e.g., Maya, Leo"
+                  maxLength={120}
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    addParticipantToList(evParticipantDraft, evParticipants, setEvParticipants);
+                    setEvParticipantDraft('');
+                  }}
+                />
+                <Pressable
+                  style={[styles.secondaryBtn, !evParticipantDraft.trim() && { opacity: 0.5 }]}
+                  disabled={!evParticipantDraft.trim()}
+                  onPress={() => {
+                    addParticipantToList(evParticipantDraft, evParticipants, setEvParticipants);
+                    setEvParticipantDraft('');
+                  }}
+                >
+                  <Ionicons name="add" size={14} color={COLORS.inkPrimary} />
+                  <Text style={styles.secondaryBtnText}>Add</Text>
+                </Pressable>
+              </View>
+
               <Pressable
                 style={styles.moreOptionsToggle}
                 onPress={() => setShowMoreEventFields((v) => !v)}
@@ -1100,6 +1360,125 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 <Text style={styles.primaryBtnText}>Save</Text>
               </Pressable>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Plan Owner & Participants Modal */}
+      <Modal
+        visible={Boolean(peopleModalEvent)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPeopleModalEvent(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <ScrollView>
+              <View style={styles.modalHeader}>
+                <Text style={styles.cardTitle}>Owner &amp; Participants</Text>
+                <Pressable onPress={() => setPeopleModalEvent(null)}>
+                  <Ionicons name="close" size={20} color={COLORS.inkSecondary} />
+                </Pressable>
+              </View>
+              <Text style={styles.cardSubtitle}>For {peopleModalEvent?.title}</Text>
+
+              <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Plan Owner (who's leading this?)</Text>
+              {suggestedPeople.length > 0 && (
+                <View style={[styles.pillPicker, { marginBottom: 6 }]}>
+                  {suggestedPeople.map((name) => {
+                    const active = pmOwner.trim().toLowerCase() === name.toLowerCase();
+                    return (
+                      <Pressable
+                        key={`pm-owner-${name}`}
+                        style={[styles.pickerPill, active && styles.pickerPillActive]}
+                        onPress={() => setPmOwner(active ? '' : name)}
+                      >
+                        <Text style={[styles.pickerPillText, active && styles.pickerPillTextActive]}>
+                          {name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+              <TextInput
+                style={styles.input}
+                value={pmOwner}
+                onChangeText={setPmOwner}
+                placeholder="e.g., Jamie, Alex, Grandma..."
+                maxLength={60}
+              />
+
+              <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Participants (who's going?)</Text>
+              {suggestedPeople.length > 0 && (
+                <View style={[styles.pillPicker, { marginBottom: 6 }]}>
+                  {suggestedPeople.map((name) => {
+                    const active = pmParticipants.some((p) => p.toLowerCase() === name.toLowerCase());
+                    return (
+                      <Pressable
+                        key={`pm-part-${name}`}
+                        style={[styles.pickerPill, active && styles.pickerPillActive]}
+                        onPress={() => toggleParticipantInList(name, pmParticipants, setPmParticipants)}
+                      >
+                        <Text style={[styles.pickerPillText, active && styles.pickerPillTextActive]}>
+                          {active ? `✓ ${name}` : `+ ${name}`}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+              {pmParticipants.length > 0 && (
+                <View style={[styles.pillPicker, { marginBottom: 6 }]}>
+                  {pmParticipants.map((person) => (
+                    <Pressable
+                      key={`pm-sel-${person}`}
+                      style={[styles.chip, { backgroundColor: COLORS.slateBg, borderColor: COLORS.slateBorder }]}
+                      onPress={() =>
+                        setPmParticipants((prev) => prev.filter((p) => p.toLowerCase() !== person.toLowerCase()))
+                      }
+                    >
+                      <Text style={[styles.chipLabel, { color: COLORS.slate }]}>{person}</Text>
+                      <Ionicons name="close" size={12} color={COLORS.slate} />
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  value={pmDraft}
+                  onChangeText={setPmDraft}
+                  placeholder="Add name(s), e.g., Maya, Leo"
+                  maxLength={120}
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    addParticipantToList(pmDraft, pmParticipants, setPmParticipants);
+                    setPmDraft('');
+                  }}
+                />
+                <Pressable
+                  style={[styles.secondaryBtn, !pmDraft.trim() && { opacity: 0.5 }]}
+                  disabled={!pmDraft.trim()}
+                  onPress={() => {
+                    addParticipantToList(pmDraft, pmParticipants, setPmParticipants);
+                    setPmDraft('');
+                  }}
+                >
+                  <Ionicons name="add" size={14} color={COLORS.inkPrimary} />
+                  <Text style={styles.secondaryBtnText}>Add</Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.modalFooter}>
+                <Pressable style={styles.secondaryBtn} onPress={() => setPeopleModalEvent(null)}>
+                  <Text style={styles.secondaryBtnText}>Cancel</Text>
+                </Pressable>
+                <Pressable style={styles.primaryBtn} onPress={submitPeopleModal}>
+                  <Text style={styles.primaryBtnText}>Save</Text>
+                </Pressable>
+              </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>

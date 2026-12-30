@@ -140,6 +140,42 @@ func (f *fakeStore) JoinHouseholdByInvite(_ context.Context, inviteCode, uid, na
 	return models.Household{}, store.ErrHouseholdNotFound
 }
 
+func (f *fakeStore) TransferHouseholdOwnership(_ context.Context, actorUID, targetUID, nowISO string) (models.Household, error) {
+	for id, h := range f.households {
+		hasActor := false
+		hasTarget := false
+		for _, uid := range h.MemberUIDs {
+			if uid == actorUID {
+				hasActor = true
+			}
+			if uid == targetUID {
+				hasTarget = true
+			}
+		}
+		if !hasActor {
+			continue
+		}
+		if h.OwnerID != actorUID {
+			return models.Household{}, errors.New("forbidden: only the household owner can transfer ownership")
+		}
+		if targetUID == "" || targetUID == actorUID || !hasTarget {
+			return models.Household{}, errors.New("target user must be a current household member")
+		}
+		h.OwnerID = targetUID
+		for i := range h.Members {
+			if h.Members[i].UID == targetUID {
+				h.Members[i].Role = "owner"
+			} else if h.Members[i].UID == actorUID {
+				h.Members[i].Role = "member"
+			}
+		}
+		h.UpdatedAt = nowISO
+		f.households[id] = h
+		return h, nil
+	}
+	return models.Household{}, store.ErrHouseholdNotFound
+}
+
 func (f *fakeStore) FindHouseholdByEmailAlias(_ context.Context, alias string) (models.Household, error) {
 	for _, h := range f.households {
 		if h.EmailAlias == alias {
@@ -383,6 +419,59 @@ func (f *fakeStore) SetSharedGroupCoOrganizer(_ context.Context, token, actorUID
 	}
 	g.UpdatedAt = nowISO
 	f.sharedGroups[token] = g
+	return g, nil
+}
+
+func (f *fakeStore) TransferSharedGroupOwnership(_ context.Context, token, actorUID, targetUID, nowISO string) (models.SharedGroup, error) {
+	g, ok := f.sharedGroups[token]
+	if !ok {
+		return models.SharedGroup{}, store.ErrMagicLinkNotFound
+	}
+	if g.OwnerID != actorUID {
+		return models.SharedGroup{}, errors.New("forbidden: only the group organizer can transfer ownership")
+	}
+	isMember := false
+	for _, id := range g.FollowerUIDs {
+		if id == targetUID {
+			isMember = true
+			break
+		}
+	}
+	if targetUID == "" || targetUID == actorUID || !isMember {
+		return models.SharedGroup{}, errors.New("target user must be a current member of this shared group")
+	}
+	g.OwnerID = targetUID
+	hasTargetAdmin := false
+	for _, id := range g.AdminUIDs {
+		if id == targetUID {
+			hasTargetAdmin = true
+			break
+		}
+	}
+	if !hasTargetAdmin {
+		g.AdminUIDs = append(g.AdminUIDs, targetUID)
+	}
+	for i := range g.Members {
+		if g.Members[i].UID == targetUID {
+			g.Members[i].Role = "organizer"
+		} else if g.Members[i].UID == actorUID {
+			g.Members[i].Role = "co_organizer"
+		}
+	}
+	g.UpdatedAt = nowISO
+	f.sharedGroups[token] = g
+	if ml, mlOK := f.magicLinks[token]; mlOK {
+		ml.OwnerID = targetUID
+		f.magicLinks[token] = ml
+	}
+	if g.GroupTag != "" {
+		for i := range f.events {
+			if f.events[i].OwnerID == actorUID && f.events[i].GroupTag == g.GroupTag && f.events[i].Visibility != "private_busy" {
+				f.events[i].OwnerID = targetUID
+				f.events[i].UpdatedAt = nowISO
+			}
+		}
+	}
 	return g, nil
 }
 
@@ -1023,6 +1112,124 @@ func TestUpdateMagicLinkPermission(t *testing.T) {
 	srv.Routes().ServeHTTP(forbidRec, forbidReq)
 	if forbidRec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for non-owner, got %d: %s", forbidRec.Code, forbidRec.Body.String())
+	}
+}
+
+func TestTransferHouseholdOwnership(t *testing.T) {
+	now := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+	st := &fakeStore{
+		households: map[string]models.Household{
+			"user-1": {
+				ID:         "user-1",
+				Name:       "Jamie's Household",
+				OwnerID:    "user-1",
+				MemberUIDs: []string{"user-1", "user-2"},
+				Members: []models.HouseholdMember{
+					{UID: "user-1", Name: "Jamie", Role: "owner"},
+					{UID: "user-2", Name: "Alex", Role: "member"},
+				},
+				InviteCode: "abc123",
+				EmailAlias: "fam123",
+			},
+		},
+	}
+
+	// Non-owner rejected with 403
+	srv := newTestServer(fakeVerifier{uid: "user-2"}, st, now)
+	forbidReq := httptest.NewRequest(http.MethodPost, "/v1/household/transfer-owner", bytes.NewBufferString(`{"targetUid":"user-1"}`))
+	forbidReq.Header.Set("Authorization", "Bearer good")
+	forbidRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(forbidRec, forbidReq)
+	if forbidRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-owner, got %d: %s", forbidRec.Code, forbidRec.Body.String())
+	}
+
+	// Owner transfers to non-member -> 400
+	srv = newTestServer(fakeVerifier{uid: "user-1"}, st, now)
+	badReq := httptest.NewRequest(http.MethodPost, "/v1/household/transfer-owner", bytes.NewBufferString(`{"targetUid":"stranger"}`))
+	badReq.Header.Set("Authorization", "Bearer good")
+	badRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for non-member, got %d: %s", badRec.Code, badRec.Body.String())
+	}
+
+	// Owner transfers to member -> 200
+	okReq := httptest.NewRequest(http.MethodPost, "/v1/household/transfer-owner", bytes.NewBufferString(`{"targetUid":"user-2"}`))
+	okReq.Header.Set("Authorization", "Bearer good")
+	okRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(okRec, okReq)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", okRec.Code, okRec.Body.String())
+	}
+	if st.households["user-1"].OwnerID != "user-2" {
+		t.Fatalf("expected ownerId user-2, got %s", st.households["user-1"].OwnerID)
+	}
+}
+
+func TestTransferSharedGroupOwnership(t *testing.T) {
+	now := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+	st := &fakeStore{
+		magicLinks: map[string]models.MagicLink{
+			"tok-carpool": {
+				Token:      "tok-carpool",
+				OwnerID:    "user-1",
+				Label:      "Soccer Carpool",
+				Permission: "claim_logistics",
+				GroupTag:   "carpool-soccer",
+			},
+		},
+		sharedGroups: map[string]models.SharedGroup{
+			"tok-carpool": {
+				Token:        "tok-carpool",
+				OwnerID:      "user-1",
+				Label:        "Soccer Carpool",
+				GroupTag:     "carpool-soccer",
+				Permission:   "claim_logistics",
+				AdminUIDs:    []string{"user-1"},
+				FollowerUIDs: []string{"user-1", "user-2"},
+				Members: []models.SharedGroupMember{
+					{UID: "user-1", Name: "Jamie", Role: "organizer"},
+					{UID: "user-2", Name: "Sarah", Role: "follower"},
+				},
+			},
+		},
+		events: []models.HouseholdEvent{
+			{ID: "ev-1", OwnerID: "user-1", Title: "Soccer Drop-off", GroupTag: "carpool-soccer", Visibility: "family_shared"},
+			{ID: "ev-2", OwnerID: "user-1", Title: "Private Doctor", GroupTag: "", Visibility: "private_busy"},
+		},
+	}
+
+	// Non-owner cannot transfer -> 403
+	srv := newTestServer(fakeVerifier{uid: "user-2"}, st, now)
+	forbidReq := httptest.NewRequest(http.MethodPost, "/v1/shared-groups/tok-carpool/transfer-owner", bytes.NewBufferString(`{"targetUid":"user-1"}`))
+	forbidReq.Header.Set("Authorization", "Bearer good")
+	forbidRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(forbidRec, forbidReq)
+	if forbidRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d: %s", forbidRec.Code, forbidRec.Body.String())
+	}
+
+	// Owner transfers to Sarah -> 200, migrates groupTag event, leaves private event untouched
+	srv = newTestServer(fakeVerifier{uid: "user-1"}, st, now)
+	okReq := httptest.NewRequest(http.MethodPost, "/v1/shared-groups/tok-carpool/transfer-owner", bytes.NewBufferString(`{"targetUid":"user-2"}`))
+	okReq.Header.Set("Authorization", "Bearer good")
+	okRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(okRec, okReq)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", okRec.Code, okRec.Body.String())
+	}
+	if st.sharedGroups["tok-carpool"].OwnerID != "user-2" {
+		t.Fatalf("expected group ownerId user-2, got %s", st.sharedGroups["tok-carpool"].OwnerID)
+	}
+	if st.magicLinks["tok-carpool"].OwnerID != "user-2" {
+		t.Fatalf("expected magic link ownerId user-2, got %s", st.magicLinks["tok-carpool"].OwnerID)
+	}
+	if st.events[0].OwnerID != "user-2" {
+		t.Fatalf("expected carpool event migrated to user-2, got %s", st.events[0].OwnerID)
+	}
+	if st.events[1].OwnerID != "user-1" {
+		t.Fatalf("expected private event to remain user-1, got %s", st.events[1].OwnerID)
 	}
 }
 

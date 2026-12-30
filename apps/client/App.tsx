@@ -543,8 +543,11 @@ function AuthenticatedApp() {
             onSwitchMode={setActiveTab}
             events={household.events}
             tasks={household.tasks}
+            householdMembers={household.householdMembers}
+            currentUserName={household.user?.displayName || ''}
             onCreateEvent={household.createEvent}
             onUpdateEvent={household.updateEvent}
+            onUpdateEventPeople={household.updateEventPeople}
             onDeleteEvent={household.deleteEvent}
             onToggleChip={(event, chipId) => {
               setGuideState((cur) => dismissScreenTip(cur, 'day'));

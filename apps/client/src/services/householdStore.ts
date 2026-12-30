@@ -91,13 +91,18 @@ export const householdStore = {
     draft: Omit<HouseholdEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
   ): Promise<void> {
     const now = new Date().toISOString();
+    const payload: Record<string, unknown> = {
+      ...draft,
+      ownerId: uid,
+      createdAt: now,
+      updatedAt: now,
+    };
+    if (draft.planOwner === undefined) delete payload.planOwner;
+    if (draft.participants === undefined) delete payload.participants;
+    if (draft.riders === undefined) delete payload.riders;
+    if (draft.groupTag === undefined) delete payload.groupTag;
     try {
-      await addDoc(collection(db, 'events'), {
-        ...draft,
-        ownerId: uid,
-        createdAt: now,
-        updatedAt: now,
-      });
+      await addDoc(collection(db, 'events'), payload);
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'events');
     }
@@ -107,12 +112,43 @@ export const householdStore = {
     eventId: string,
     patch: Pick<
       HouseholdEvent,
-      'title' | 'date' | 'startTime' | 'endTime' | 'location' | 'category' | 'visibility' | 'notes'
+      'title' | 'date' | 'startTime' | 'endTime' | 'location' | 'category' | 'visibility' | 'notes' | 'planOwner' | 'participants'
     >
   ): Promise<void> {
     try {
-      await updateDoc(doc(db, 'events', eventId), {
+      const cleanPatch: Record<string, unknown> = {
         ...patch,
+        updatedAt: new Date().toISOString(),
+      };
+      if (patch.planOwner === undefined) delete cleanPatch.planOwner;
+      if (patch.participants === undefined) delete cleanPatch.participants;
+      await updateDoc(doc(db, 'events', eventId), cleanPatch);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `events/${eventId}`);
+    }
+  },
+
+  async updateEventPeople(
+    eventId: string,
+    planOwner: string,
+    participants: string[]
+  ): Promise<void> {
+    const cleanOwner = planOwner.trim().slice(0, 60);
+    const seen = new Set<string>();
+    const cleanParticipants: string[] = [];
+    for (const raw of participants) {
+      const trimmed = raw.trim().slice(0, 60);
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cleanParticipants.push(trimmed);
+      if (cleanParticipants.length >= 20) break;
+    }
+    try {
+      await updateDoc(doc(db, 'events', eventId), {
+        planOwner: cleanOwner,
+        participants: cleanParticipants,
         updatedAt: new Date().toISOString(),
       });
     } catch (err) {

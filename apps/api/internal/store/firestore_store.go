@@ -40,6 +40,7 @@ type HouseholdStore interface {
 	// Multi-member households & Email-to-Inbox
 	GetOrCreateHousehold(ctx context.Context, uid, name, email, nowISO string) (models.Household, error)
 	JoinHouseholdByInvite(ctx context.Context, inviteCode, uid, name, email, nowISO string) (models.Household, error)
+	TransferHouseholdOwnership(ctx context.Context, actorUID, targetUID, nowISO string) (models.Household, error)
 	FindHouseholdByEmailAlias(ctx context.Context, alias string) (models.Household, error)
 
 	// Phase 2 Zero-Login Magic Links
@@ -57,6 +58,7 @@ type HouseholdStore interface {
 	ListUserSharedGroups(ctx context.Context, uid string) ([]models.SharedGroup, error)
 	GetSharedGroup(ctx context.Context, token string) (models.SharedGroup, error)
 	SetSharedGroupCoOrganizer(ctx context.Context, token, actorUID, targetUID string, promote bool, nowISO string) (models.SharedGroup, error)
+	TransferSharedGroupOwnership(ctx context.Context, token, actorUID, targetUID, nowISO string) (models.SharedGroup, error)
 	RecordSharedGroupInvites(ctx context.Context, link models.MagicLink, records []models.SharedInviteRecord, nowISO string) (models.SharedGroup, error)
 
 	// Web Push Subscriptions
@@ -360,6 +362,55 @@ func (s *FirestoreStore) JoinHouseholdByInvite(ctx context.Context, inviteCode, 
 		Role:     "member",
 		JoinedAt: nowISO,
 	})
+	h.UpdatedAt = nowISO
+	if _, err := doc.Ref.Set(ctx, h); err != nil {
+		return models.Household{}, err
+	}
+	return h, nil
+}
+
+func (s *FirestoreStore) TransferHouseholdOwnership(ctx context.Context, actorUID, targetUID, nowISO string) (models.Household, error) {
+	if s.client == nil {
+		return models.Household{}, errors.New("firestore client is nil")
+	}
+	iter := s.client.Collection("households").Where("memberUids", "array-contains", actorUID).Limit(1).Documents(ctx)
+	defer iter.Stop()
+	doc, err := iter.Next()
+	if err == iterator.Done {
+		return models.Household{}, ErrHouseholdNotFound
+	}
+	if err != nil {
+		return models.Household{}, err
+	}
+	var h models.Household
+	if err := doc.DataTo(&h); err != nil {
+		return models.Household{}, err
+	}
+	h.ID = doc.Ref.ID
+	if h.OwnerID != actorUID {
+		return models.Household{}, errors.New("forbidden: only the household owner can transfer ownership")
+	}
+	if targetUID == "" || targetUID == actorUID {
+		return models.Household{}, errors.New("select another household member to transfer ownership to")
+	}
+	isMember := false
+	for _, id := range h.MemberUIDs {
+		if id == targetUID {
+			isMember = true
+			break
+		}
+	}
+	if !isMember {
+		return models.Household{}, errors.New("target user must be a current household member")
+	}
+	h.OwnerID = targetUID
+	for i := range h.Members {
+		if h.Members[i].UID == targetUID {
+			h.Members[i].Role = "owner"
+		} else if h.Members[i].UID == actorUID {
+			h.Members[i].Role = "member"
+		}
+	}
 	h.UpdatedAt = nowISO
 	if _, err := doc.Ref.Set(ctx, h); err != nil {
 		return models.Household{}, err
@@ -760,6 +811,115 @@ func (s *FirestoreStore) SetSharedGroupCoOrganizer(
 	if _, err := s.client.Collection("shared_groups").Doc(g.Token).Set(ctx, g); err != nil {
 		return models.SharedGroup{}, err
 	}
+	return g, nil
+}
+
+func (s *FirestoreStore) TransferSharedGroupOwnership(
+	ctx context.Context,
+	token, actorUID, targetUID, nowISO string,
+) (models.SharedGroup, error) {
+	if s.client == nil {
+		return models.SharedGroup{}, errors.New("firestore client is nil")
+	}
+	g, err := s.GetSharedGroup(ctx, token)
+	if err != nil {
+		return models.SharedGroup{}, err
+	}
+	if g.OwnerID != actorUID {
+		return models.SharedGroup{}, errors.New("forbidden: only the group organizer can transfer ownership")
+	}
+	if targetUID == "" || targetUID == actorUID {
+		return models.SharedGroup{}, errors.New("select another member to transfer ownership to")
+	}
+	isMember := false
+	for _, id := range g.FollowerUIDs {
+		if id == targetUID {
+			isMember = true
+			break
+		}
+	}
+	if !isMember {
+		for _, m := range g.Members {
+			if m.UID == targetUID {
+				isMember = true
+				break
+			}
+		}
+	}
+	if !isMember {
+		return models.SharedGroup{}, errors.New("target user must be a current member of this shared group")
+	}
+
+	g.OwnerID = targetUID
+	hasTargetAdmin := false
+	hasActorAdmin := false
+	for _, id := range g.AdminUIDs {
+		if id == targetUID {
+			hasTargetAdmin = true
+		}
+		if id == actorUID {
+			hasActorAdmin = true
+		}
+	}
+	if !hasTargetAdmin {
+		g.AdminUIDs = append(g.AdminUIDs, targetUID)
+	}
+	if !hasActorAdmin {
+		g.AdminUIDs = append(g.AdminUIDs, actorUID)
+	}
+	hasTargetFollower := false
+	for _, id := range g.FollowerUIDs {
+		if id == targetUID {
+			hasTargetFollower = true
+			break
+		}
+	}
+	if !hasTargetFollower {
+		g.FollowerUIDs = append(g.FollowerUIDs, targetUID)
+	}
+	for i := range g.Members {
+		if g.Members[i].UID == targetUID {
+			g.Members[i].Role = "organizer"
+		} else if g.Members[i].UID == actorUID {
+			g.Members[i].Role = "co_organizer"
+		}
+	}
+	g.UpdatedAt = nowISO
+	if _, err := s.client.Collection("shared_groups").Doc(g.Token).Set(ctx, g); err != nil {
+		return models.SharedGroup{}, err
+	}
+
+	// Keep the backing magic link owner aligned with the new organizer
+	if ml, mlErr := s.GetMagicLink(ctx, g.Token); mlErr == nil {
+		ml.OwnerID = targetUID
+		_, _ = s.client.Collection("magic_links").Doc(g.Token).Set(ctx, ml)
+	}
+
+	// When scoped to a carpool/playbook groupTag, migrate those shared events to the new organizer
+	if strings.TrimSpace(g.GroupTag) != "" {
+		iter := s.client.Collection("events").Where("ownerId", "==", actorUID).Documents(ctx)
+		defer iter.Stop()
+		for {
+			doc, err := iter.Next()
+			if err == iterator.Done {
+				break
+			}
+			if err != nil {
+				break
+			}
+			var ev models.HouseholdEvent
+			if err := doc.DataTo(&ev); err != nil {
+				continue
+			}
+			if ev.GroupTag == g.GroupTag && ev.Visibility != "private_busy" {
+				_, _ = doc.Ref.Update(ctx, []firestore.Update{
+					{Path: "ownerId", Value: targetUID},
+					{Path: "updatedAt", Value: nowISO},
+				})
+			}
+		}
+	}
+
 	return g, nil
 }
 

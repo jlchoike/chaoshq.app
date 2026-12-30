@@ -45,9 +45,34 @@ export function useHousehold(
   const defaultPrefs = useMemo(() => buildSampleData('preview').reminderPrefs, []);
   const [events, setEvents] = useState<HouseholdEvent[]>([]);
   const [followedEvents, setFollowedEvents] = useState<HouseholdEvent[]>([]);
+  const [householdMembers, setHouseholdMembers] = useState<
+    { uid: string; name: string; email: string; role: string }[]
+  >([]);
   const [tasks, setTasks] = useState<HouseholdTask[]>([]);
   const [triageDiffs, setTriageDiffs] = useState<TriageDiff[]>([]);
   const [reminderPrefs, setReminderPrefs] = useState<ReminderPreferences>(defaultPrefs);
+
+  const loadHouseholdMembers = async (u: User) => {
+    try {
+      const idToken = await u.getIdToken();
+      const qs = new URLSearchParams({
+        name: u.displayName || '',
+        email: u.email || '',
+      });
+      const res = await fetch(`/v1/household?${qs.toString()}`, {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (!res.ok) return;
+      const body = (await res.json()) as {
+        household?: { members?: { uid: string; name: string; email: string; role: string }[] };
+      };
+      if (Array.isArray(body.household?.members)) {
+        setHouseholdMembers(body.household.members);
+      }
+    } catch {
+      // Offline or server unavailable
+    }
+  };
 
   const loadFollowedEvents = async (u: User) => {
     try {
@@ -68,6 +93,8 @@ export function useHousehold(
           groupTag?: string;
           logisticsChips?: LogisticsChip[];
           riders?: HouseholdEvent['riders'];
+          planOwner?: string;
+          participants?: string[];
           shareToken: string;
           groupLabel: string;
           canManage: boolean;
@@ -86,6 +113,8 @@ export function useHousehold(
         source: 'manual',
         logisticsChips: item.logisticsChips || [],
         riders: item.riders || [],
+        planOwner: item.planOwner || '',
+        participants: item.participants || [],
         notes: '',
         groupTag: item.groupTag,
         sharedToken: item.shareToken,
@@ -113,6 +142,7 @@ export function useHousehold(
         clearAccessToken();
         setWorkspaceAuthorized(false);
         setFollowedEvents([]);
+        setHouseholdMembers([]);
         const preview = buildSampleData('preview');
         setEvents(preview.events);
         setTasks(preview.tasks);
@@ -135,6 +165,7 @@ export function useHousehold(
         onReminderPrefs: setReminderPrefs,
       });
       void loadFollowedEvents(currentUser);
+      void loadHouseholdMembers(currentUser);
     });
 
     return () => {
@@ -179,6 +210,7 @@ export function useHousehold(
     workspaceError,
     pendingMutation,
     events: mergedEvents,
+    householdMembers,
     tasks,
     triageDiffs,
     reminderPrefs,
@@ -334,13 +366,24 @@ export function useHousehold(
       eventId: string,
       patch: Pick<
         HouseholdEvent,
-        'title' | 'date' | 'startTime' | 'endTime' | 'location' | 'category' | 'visibility' | 'notes'
+        'title' | 'date' | 'startTime' | 'endTime' | 'location' | 'category' | 'visibility' | 'notes' | 'planOwner' | 'participants'
       >
     ) => {
       const u = await ensureSignedIn();
       if (!u) return;
       await householdStore.updateEvent(eventId, patch);
       onToast('Updated plan.');
+    },
+
+    updateEventPeople: async (
+      eventId: string,
+      planOwner: string,
+      participants: string[]
+    ) => {
+      const u = await ensureSignedIn();
+      if (!u) return;
+      await householdStore.updateEventPeople(eventId, planOwner, participants);
+      onToast('Updated plan owner & participants.');
     },
 
     deleteEvent: async (eventId: string) => {

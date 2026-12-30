@@ -26,6 +26,8 @@ type HouseholdEvent struct {
 	Source         string          `json:"source" firestore:"source"`
 	LogisticsChips []LogisticsChip `json:"logisticsChips" firestore:"logisticsChips"`
 	Riders         []RiderStatus   `json:"riders,omitempty" firestore:"riders,omitempty"`
+	PlanOwner      string          `json:"planOwner,omitempty" firestore:"planOwner,omitempty"`
+	Participants   []string        `json:"participants,omitempty" firestore:"participants,omitempty"`
 	Notes          string          `json:"notes" firestore:"notes"`
 	GroupTag       string          `json:"groupTag,omitempty" firestore:"groupTag,omitempty"`
 	CreatedAt      string          `json:"createdAt" firestore:"createdAt"`
@@ -143,6 +145,8 @@ type SharedEventProjection struct {
 	GroupTag       string          `json:"groupTag,omitempty"`
 	LogisticsChips []LogisticsChip `json:"logisticsChips"`
 	Riders         []RiderStatus   `json:"riders,omitempty"`
+	PlanOwner      string          `json:"planOwner,omitempty"`
+	Participants   []string        `json:"participants,omitempty"`
 }
 
 // PushSubscriptionRecord stores a Web Push / FCM subscription for Heads-Up alerts.

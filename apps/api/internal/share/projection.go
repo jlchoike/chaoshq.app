@@ -42,6 +42,11 @@ func ProjectSharedEventsForGroup(events []models.HouseholdEvent, groupTag string
 			riders = make([]models.RiderStatus, len(ev.Riders))
 			copy(riders, ev.Riders)
 		}
+		var participants []string
+		if len(ev.Participants) > 0 {
+			participants = make([]string, len(ev.Participants))
+			copy(participants, ev.Participants)
+		}
 		out = append(out, models.SharedEventProjection{
 			ID:             ev.ID,
 			Title:          ev.Title,
@@ -53,6 +58,8 @@ func ProjectSharedEventsForGroup(events []models.HouseholdEvent, groupTag string
 			GroupTag:       ev.GroupTag,
 			LogisticsChips: chips,
 			Riders:         riders,
+			PlanOwner:      ev.PlanOwner,
+			Participants:   participants,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {

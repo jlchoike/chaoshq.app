@@ -20,6 +20,13 @@ export interface RiderStatus {
   riding: boolean;
 }
 
+export interface HouseholdMemberInfo {
+  uid: string;
+  name: string;
+  email: string;
+  role: string;
+}
+
 export interface HouseholdEvent {
   id: string;
   ownerId: string;
@@ -33,6 +40,8 @@ export interface HouseholdEvent {
   source: EventSource;
   logisticsChips: LogisticsChip[];
   riders?: RiderStatus[];
+  planOwner?: string;
+  participants?: string[];
   notes: string;
   groupTag?: string;
   sharedToken?: string;

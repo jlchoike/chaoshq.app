@@ -41,6 +41,8 @@ interface SharedEvent {
   groupTag?: string;
   logisticsChips: LogisticsChip[];
   riders?: RiderStatus[];
+  planOwner?: string;
+  participants?: string[];
 }
 
 interface SharedSchedulePayload {
@@ -665,6 +667,28 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
                     </View>
                     <Text style={styles.eventTitle}>{ev.title}</Text>
                     {ev.location ? <Text style={styles.locationText}>📍 {ev.location}</Text> : null}
+
+                    {(ev.planOwner || (ev.participants && ev.participants.length > 0)) && (
+                      <View style={[styles.chipRow, { marginTop: 8 }]}>
+                        {ev.planOwner ? (
+                          <View style={[styles.riderPill, styles.riderOn]}>
+                            <Ionicons name="person-circle-outline" size={13} color={COLORS.slate} />
+                            <Text style={[styles.riderText, { color: COLORS.slate }]}>
+                              Owner: {ev.planOwner}
+                            </Text>
+                          </View>
+                        ) : null}
+                        {(ev.participants || []).map((p) => (
+                          <View
+                            key={p}
+                            style={[styles.riderPill, { backgroundColor: COLORS.subtle, borderColor: COLORS.borderSubtle }]}
+                          >
+                            <Ionicons name="people-outline" size={12} color={COLORS.inkSecondary} />
+                            <Text style={[styles.riderText, { color: COLORS.inkSecondary }]}>{p}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
 
                     {riders.length > 0 && (
                       <View style={{ marginTop: 10 }}>
