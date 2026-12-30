@@ -821,7 +821,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                     {cell.dayNum}
                   </Text>
                   <View style={styles.dotRow}>
-                    {cellEvents.slice(0, 4).map((ev) => (
+                    {cellEvents.slice(0, 3).map((ev) => (
                       <View
                         key={ev.id}
                         style={[
@@ -866,11 +866,11 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
               <Text style={styles.fieldLabel}>Date</Text>
               <DateTimeInput mode="date" value={evDate} onChange={setEvDate} showDateShortcuts />
               <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.fieldLabel}>Starts</Text>
                   <DateTimeInput mode="time" value={evStart} onChange={handleStartTimeChange} />
                 </View>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.fieldLabel}>Ends</Text>
                   <DateTimeInput mode="time" value={evEnd} onChange={setEvEnd} />
                 </View>
@@ -970,16 +970,10 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
               placeholder="Pack jersey & water bottle"
               maxLength={160}
             />
-            <View style={styles.twoCol}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.fieldLabel}>Date</Text>
-                <DateTimeInput mode="date" value={tDueDate} onChange={setTDueDate} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.fieldLabel}>Time</Text>
-                <DateTimeInput mode="time" value={tDueTime} onChange={setTDueTime} />
-              </View>
-            </View>
+            <Text style={styles.fieldLabel}>Date</Text>
+            <DateTimeInput mode="date" value={tDueDate} onChange={setTDueDate} showDateShortcuts />
+            <Text style={styles.fieldLabel}>Time</Text>
+            <DateTimeInput mode="time" value={tDueTime} onChange={setTDueTime} />
             {dayEvents.length > 0 && (
               <>
                 <Text style={styles.fieldLabel}>Tie to a plan (optional)</Text>
@@ -1302,10 +1296,10 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 15,
   },
-  eventTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  eventTopRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
   timePill: { backgroundColor: COLORS.subtle, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
   timePillText: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary },
-  tagRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, maxWidth: '100%' },
   catBadge: { backgroundColor: COLORS.subtle, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   privateBadge: {
     flexDirection: 'row',
@@ -1330,21 +1324,24 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: COLORS.subtle,
+    maxWidth: '100%',
   },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    maxWidth: '100%',
+    flexShrink: 1,
     backgroundColor: COLORS.amberBg,
     borderWidth: 1,
     borderColor: COLORS.amberBorder,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: 12,
   },
   chipClaimed: { backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder },
-  chipType: { fontSize: 10, fontWeight: '700', color: '#92400E' },
-  chipLabel: { fontSize: 12, fontWeight: '500', color: '#92400E' },
+  chipType: { fontSize: 10, fontWeight: '700', color: '#92400E', flexShrink: 0 },
+  chipLabel: { fontSize: 12, fontWeight: '500', color: '#92400E', flexShrink: 1 },
   chipTextClaimed: { color: '#166534' },
   addChipBtn: {
     flexDirection: 'row',

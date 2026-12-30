@@ -45,7 +45,7 @@ export const DateTimeInput: React.FC<DateTimeInputProps> = ({
       : [];
 
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 6, width: '100%', minWidth: 0, maxWidth: '100%' }}>
       {Platform.OS === 'web' ? (
         <input
           type={mode}
@@ -53,17 +53,25 @@ export const DateTimeInput: React.FC<DateTimeInputProps> = ({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           style={{
+            display: 'block',
             width: '100%',
+            minWidth: 0,
+            maxWidth: '100%',
+            height: 38,
+            margin: 0,
             boxSizing: 'border-box',
+            WebkitAppearance: 'none',
+            appearance: 'none',
             border: `1px solid ${COLORS.borderStrong}`,
             backgroundColor: COLORS.canvas,
             borderRadius: RADII.control,
-            padding: '8px 11px',
-            fontSize: 13.5,
+            padding: '0 10px',
+            fontSize: 15,
+            lineHeight: '36px',
+            textAlign: 'left',
             fontFamily: "'Instrument Sans', -apple-system, BlinkMacSystemFont, sans-serif",
             color: COLORS.inkPrimary,
             outline: 'none',
-            minHeight: 38,
           }}
         />
       ) : (

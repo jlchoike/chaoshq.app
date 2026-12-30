@@ -600,14 +600,15 @@ const styles = StyleSheet.create({
   filterTabRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 4,
+    maxWidth: '100%',
     backgroundColor: COLORS.subtle,
     padding: 4,
     borderRadius: 10,
   },
-  filterTab: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7 },
+  filterTab: { paddingHorizontal: 8, paddingVertical: 6, borderRadius: 7 },
   filterTabActive: { backgroundColor: COLORS.surface },
-  filterTabText: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary, textTransform: 'capitalize' },
+  filterTabText: { fontSize: 11.5, fontWeight: '600', color: COLORS.inkSecondary, textTransform: 'capitalize' },
   filterTabTextActive: { color: COLORS.inkPrimary, fontWeight: '700' },
   input: {
     borderWidth: 1,

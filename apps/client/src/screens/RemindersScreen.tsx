@@ -237,22 +237,22 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
             </View>
 
             <View style={styles.twoCol}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.fieldLabel}>Do Not Disturb Starts</Text>
                 <DateTimeInput mode="time" value={quietStart} onChange={setQuietStart} />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.fieldLabel}>Do Not Disturb Ends</Text>
                 <DateTimeInput mode="time" value={quietEnd} onChange={setQuietEnd} />
               </View>
             </View>
 
             <View style={[styles.twoCol, { alignItems: 'flex-end' }]}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.fieldLabel}>Morning Summary</Text>
                 <DateTimeInput mode="time" value={morningDigestTime} onChange={setMorningDigestTime} />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.fieldLabel}>Heads-Up (mins)</Text>
                 <TextInput
                   style={[styles.input, { height: 38 }]}

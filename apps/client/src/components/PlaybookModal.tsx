@@ -960,8 +960,8 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                 maxLength={140}
               />
 
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
+              <View style={{ gap: 10 }}>
+                <View style={{ width: '100%', minWidth: 0 }}>
                   <Text style={styles.label}>Start date</Text>
                   <DateTimeInput
                     mode="date"
@@ -971,7 +971,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                   />
                 </View>
                 {selected.usesWeeks && (
-                  <View style={{ width: 110 }}>
+                  <View style={{ width: '100%', maxWidth: 160 }}>
                     <Text style={styles.label}>Weeks (1–{selected.maxWeeks})</Text>
                     <TextInput
                       style={styles.input}
@@ -986,7 +986,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
 
               {(selected.id === 'school_carpool' || selected.id === 'sports_season') && (
                 <View style={styles.twoCol}>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.label}>
                       {selected.id === 'school_carpool' ? 'Drop-off time' : 'Saturday game time'}
                     </Text>
@@ -996,7 +996,7 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                       onChange={setMorningTime}
                     />
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.label}>
                       {selected.id === 'school_carpool' ? 'Pick-up time' : 'Practice time'}
                     </Text>

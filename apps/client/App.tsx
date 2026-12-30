@@ -251,6 +251,17 @@ function AuthenticatedApp() {
       #mobile-nav {
         padding-bottom: max(10px, env(safe-area-inset-bottom)) !important;
       }
+      input[type="date"], input[type="time"] {
+        max-width: 100% !important;
+        min-width: 0 !important;
+        box-sizing: border-box !important;
+        -webkit-appearance: none !important;
+        appearance: none !important;
+      }
+      input[type="date"]::-webkit-date-and-time-value,
+      input[type="time"]::-webkit-date-and-time-value {
+        text-align: left;
+      }
       @media print {
         body { background: #ffffff !important; }
         #top-header, #mobile-nav, #preview-banner, #preview-overlay, #install-banner, #offline-banner, #quick-scan-fab, #quick-start-overlay, #quick-start-modal, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #paper-no-print-toolbar, #paper-no-print-frame-header, #screen-guide-overlay, #toast-bar {
