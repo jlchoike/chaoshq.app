@@ -20,6 +20,7 @@ import type { NavTab } from './src/types';
 import type { PlaybookId } from './src/services/playbooks';
 import { formatDateISO } from './src/utils/schedule';
 import { WorkspaceConfirmModal } from './src/components/WorkspaceConfirmModal';
+import { AccountResetModal } from './src/components/AccountResetModal';
 import { WelcomeTourModal } from './src/components/WelcomeTourModal';
 import { ScreenGuideOverlay } from './src/components/ScreenGuideOverlay';
 import { InstallAppBanner } from './src/components/InstallAppBanner';
@@ -28,6 +29,7 @@ import { OfflineBanner } from './src/components/OfflineBanner';
 import { PlaybookModal } from './src/components/PlaybookModal';
 import { QuickStartOverlay } from './src/components/QuickStartOverlay';
 import { BrandLogo } from './src/components/BrandLogo';
+import { formatPurgeSummary, type PurgeScope } from './src/services/accountReset';
 import {
   advanceWelcomeStep,
   completeWelcome,
@@ -107,6 +109,7 @@ function AuthenticatedApp() {
   const [playbookModalOpen, setPlaybookModalOpen] = useState(false);
   const [playbookInitialTemplateId, setPlaybookInitialTemplateId] = useState<PlaybookId | null>(null);
   const [quickStartModalOpen, setQuickStartModalOpen] = useState(false);
+  const [resetModalScope, setResetModalScope] = useState<PurgeScope | null>(null);
 
   const openPlaybooks = (templateId?: PlaybookId) => {
     setQuickStartModalOpen(false);
@@ -154,7 +157,7 @@ function AuthenticatedApp() {
     setToast(nextToast);
     setTimeout(
       () => setToast((cur) => (cur === nextToast ? null : cur)),
-      action ? 5800 : 3400
+      action ? 10000 : 3400
     );
   };
 
@@ -264,7 +267,7 @@ function AuthenticatedApp() {
       }
       @media print {
         body { background: #ffffff !important; }
-        #top-header, #mobile-nav, #preview-banner, #preview-overlay, #install-banner, #offline-banner, #quick-scan-fab, #quick-start-overlay, #quick-start-modal, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #paper-no-print-toolbar, #paper-no-print-frame-header, #screen-guide-overlay, #toast-bar {
+        #top-header, #mobile-nav, #preview-banner, #preview-overlay, #install-banner, #offline-banner, #purge-undo-banner, #quick-scan-fab, #quick-start-overlay, #quick-start-modal, #auth-alert, #workspace-alert, #paper-no-print-header, #paper-no-print-intake, #paper-no-print-toolbar, #paper-no-print-frame-header, #screen-guide-overlay, #toast-bar {
           display: none !important;
         }
       }
@@ -486,6 +489,48 @@ function AuthenticatedApp() {
 
         <OfflineBanner />
 
+        {household.user && household.lastPurgeUndo && (
+          <View style={styles.undoBanner} nativeID="purge-undo-banner" role="status">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 200 }}>
+              <Ionicons name="arrow-undo-circle-outline" size={18} color={COLORS.sage} />
+              <Text style={styles.undoBannerText}>
+                <Text style={{ fontWeight: '700' }}>
+                  {household.lastPurgeUndo.scope === 'calendars' ? 'Calendars purged' : 'Account data cleared'}
+                </Text>
+                {' · '}
+                {formatPurgeSummary(household.lastPurgeUndo.counts, household.lastPurgeUndo.scope)}
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              <Pressable
+                style={[styles.undoRestoreBtn, household.purgeBusy && { opacity: 0.6 }]}
+                onPress={() => void household.undoLastPurge()}
+                disabled={household.purgeBusy}
+              >
+                <Ionicons name="arrow-undo-outline" size={14} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>
+                  {household.purgeBusy ? 'Restoring...' : 'Undo & Restore'}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[styles.secondaryBtn, household.workspaceBusy && { opacity: 0.6 }]}
+                onPress={() => void household.pullFromGoogleCalendar()}
+                disabled={household.workspaceBusy}
+              >
+                <Ionicons name="sync-outline" size={14} color={COLORS.inkPrimary} />
+                <Text style={styles.secondaryBtnText}>Reimport Calendar</Text>
+              </Pressable>
+              <Pressable
+                style={styles.undoDismissBtn}
+                onPress={household.dismissPurgeUndo}
+                accessibilityLabel="Dismiss undo banner"
+              >
+                <Ionicons name="close" size={16} color={COLORS.inkSecondary} />
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         {Platform.OS === 'web' && Boolean(household.user) && household.events.length > 0 && (
           <InstallAppBanner
             visible={!installBannerDismissed && !guideState.welcomeOpen && installMode !== 'installed'}
@@ -574,11 +619,13 @@ function AuthenticatedApp() {
           <TriageScreen
             diffs={household.triageDiffs}
             events={household.events}
+            isSignedIn={Boolean(household.user)}
             workspaceAuthorized={household.workspaceAuthorized}
             workspaceBusy={household.workspaceBusy}
             onAuthorizeWorkspace={household.authorizeWorkspace}
             onPullGoogleCalendar={household.pullFromGoogleCalendar}
             onPullGoogleTasks={household.pullFromGoogleTasks}
+            onOpenPurgeCalendars={() => setResetModalScope('calendars')}
             onIngestRaw={household.ingestRaw}
             onIngestPhoto={household.ingestPhoto}
             onApproveAllPending={household.approveAllPendingDiffs}
@@ -608,10 +655,17 @@ function AuthenticatedApp() {
           <RemindersScreen
             prefs={household.reminderPrefs}
             events={household.events}
+            ownedEventsCount={household.ownedEventsCount}
+            tasksCount={household.tasks.length}
             triageDiffs={household.triageDiffs}
             user={household.user}
             installMode={installMode}
+            lastPurgeUndo={household.lastPurgeUndo}
+            purgeBusy={household.purgeBusy}
             onOpenInstallGuide={() => setInstallModalOpen(true)}
+            onOpenResetModal={(scope) => setResetModalScope(scope)}
+            onUndoLastPurge={household.undoLastPurge}
+            onDismissPurgeUndo={household.dismissPurgeUndo}
             onToast={showToast}
             onSavePrefs={household.saveReminderPrefs}
             onDeepLink={(mode, dateISO) => {
@@ -627,6 +681,25 @@ function AuthenticatedApp() {
         busy={household.workspaceBusy}
         onCancel={household.cancelWorkspaceMutation}
         onConfirm={household.confirmWorkspaceMutation}
+      />
+
+      <AccountResetModal
+        visible={resetModalScope !== null}
+        initialScope={resetModalScope ?? 'calendars'}
+        busy={household.purgeBusy || household.workspaceBusy}
+        eventsCount={household.ownedEventsCount}
+        triageCount={household.triageDiffs.length}
+        tasksCount={household.tasks.length}
+        workspaceAuthorized={household.workspaceAuthorized}
+        onCancel={() => setResetModalScope(null)}
+        onPurgeCalendars={async (reimportAfter) => {
+          setResetModalScope(null);
+          await household.purgeCalendars({ reimportAfter });
+        }}
+        onPurgeAccount={async () => {
+          setResetModalScope(null);
+          await household.purgeAccountData();
+        }}
       />
 
       <WelcomeTourModal
@@ -832,6 +905,10 @@ const styles = StyleSheet.create({
   discoverPillText: { fontSize: 11.5, fontWeight: '700', color: COLORS.primary },
   alertBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.triageBg, borderWidth: 1, borderColor: COLORS.triageBorder, borderRadius: 16, padding: 14 },
   alertText: { flex: 1, minWidth: 220, fontSize: 13, color: '#7C2D12' },
+  undoBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.sageBg, borderWidth: 1, borderColor: COLORS.sageBorder, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 11 },
+  undoBannerText: { flex: 1, fontSize: 13, color: COLORS.onSageContainer, lineHeight: 18 },
+  undoRestoreBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 34, backgroundColor: COLORS.sage, paddingHorizontal: 12, borderRadius: 10 },
+  undoDismissBtn: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderSubtle },
   mobileNav: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.97)', borderTopWidth: 1, borderTopColor: COLORS.borderSubtle, paddingTop: 6, paddingBottom: 10, paddingHorizontal: 4 },
   mobileNavBtn: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 1 },
   mobileNavLabel: { fontSize: 10, letterSpacing: -0.2, color: COLORS.inkMuted, fontWeight: '600', textAlign: 'center' },

@@ -3,11 +3,13 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   query,
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -20,6 +22,13 @@ import type {
   TriageDiff,
   TriageSourceType,
 } from '../types';
+import {
+  serializeEventForFirestore,
+  serializeReminderPrefsForFirestore,
+  serializeTaskForFirestore,
+  serializeTriageDiffForCreate,
+  type PurgeUndoSnapshot,
+} from './accountReset';
 import { mergeDiffIntoEvent, toggleChipInList } from './householdDomain';
 
 export interface HouseholdSubscriptions {
@@ -454,6 +463,93 @@ export const householdStore = {
       return added;
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'triage_diffs');
+    }
+  },
+
+  async purgeUserData(uid: string, snapshot: PurgeUndoSnapshot): Promise<void> {
+    const deleteRefs = [
+      ...snapshot.events.map((ev) => doc(db, 'events', ev.id)),
+      ...snapshot.triageDiffs.map((d) => doc(db, 'triage_diffs', d.id)),
+      ...(snapshot.scope === 'account' ? snapshot.tasks.map((t) => doc(db, 'tasks', t.id)) : []),
+    ];
+
+    try {
+      if (snapshot.scope === 'account') {
+        const prefRef = doc(db, 'reminder_prefs', uid);
+        const prefSnap = await getDoc(prefRef);
+        if (prefSnap.exists()) {
+          deleteRefs.push(prefRef);
+        }
+      }
+
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < deleteRefs.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        for (const ref of deleteRefs.slice(i, i + CHUNK_SIZE)) {
+          batch.delete(ref);
+        }
+        await batch.commit();
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, snapshot.scope === 'account' ? 'account' : 'events');
+    }
+  },
+
+  async restorePurgeSnapshot(uid: string, snapshot: PurgeUndoSnapshot): Promise<void> {
+    const CHUNK_SIZE = 400;
+    type SetOp = { ref: ReturnType<typeof doc>; data: Record<string, unknown> };
+    const setOps: SetOp[] = [];
+
+    for (const ev of snapshot.events) {
+      setOps.push({
+        ref: doc(db, 'events', ev.id),
+        data: serializeEventForFirestore(uid, ev),
+      });
+    }
+    for (const task of snapshot.tasks) {
+      setOps.push({
+        ref: doc(db, 'tasks', task.id),
+        data: serializeTaskForFirestore(uid, task),
+      });
+    }
+    for (const diff of snapshot.triageDiffs) {
+      setOps.push({
+        ref: doc(db, 'triage_diffs', diff.id),
+        data: serializeTriageDiffForCreate(uid, diff),
+      });
+    }
+    if (snapshot.reminderPrefs) {
+      setOps.push({
+        ref: doc(db, 'reminder_prefs', uid),
+        data: serializeReminderPrefsForFirestore(uid, snapshot.reminderPrefs),
+      });
+    }
+
+    try {
+      for (let i = 0; i < setOps.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        for (const op of setOps.slice(i, i + CHUNK_SIZE)) {
+          batch.set(op.ref, op.data);
+        }
+        await batch.commit();
+      }
+
+      // Restore non-pending triage diff statuses in a second pass to comply with firestore.rules
+      const resolvedDiffs = snapshot.triageDiffs.filter(
+        (d) => d.status !== 'pending' || Boolean(d.resolvedAt)
+      );
+      for (let i = 0; i < resolvedDiffs.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        for (const diff of resolvedDiffs.slice(i, i + CHUNK_SIZE)) {
+          batch.update(doc(db, 'triage_diffs', diff.id), {
+            status: diff.status,
+            resolvedAt: diff.resolvedAt || '',
+          });
+        }
+        await batch.commit();
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'restore');
     }
   },
 };

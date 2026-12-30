@@ -11,6 +11,16 @@ import {
 } from '../services/googleAuth';
 import { householdStore } from '../services/householdStore';
 import {
+  buildPurgeSnapshot,
+  clearUndoSnapshot,
+  formatPurgeSummary,
+  getTotalSnapshotItems,
+  loadUndoSnapshot,
+  saveUndoSnapshot,
+  type PurgeScope,
+  type PurgeUndoSnapshot,
+} from '../services/accountReset';
+import {
   mapGoogleEventToTriageDraft,
   mapGoogleTaskToHouseholdTask,
   pullGoogleCalendarEvents,
@@ -41,6 +51,8 @@ export function useHousehold(
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [pendingMutation, setPendingMutation] = useState<WorkspaceMutationRequest | null>(null);
+  const [lastPurgeUndo, setLastPurgeUndo] = useState<PurgeUndoSnapshot | null>(null);
+  const [purgeBusy, setPurgeBusy] = useState(false);
 
   const defaultPrefs = useMemo(() => buildSampleData('preview').reminderPrefs, []);
   const [events, setEvents] = useState<HouseholdEvent[]>([]);
@@ -143,6 +155,7 @@ export function useHousehold(
         setWorkspaceAuthorized(false);
         setFollowedEvents([]);
         setHouseholdMembers([]);
+        setLastPurgeUndo(null);
         const preview = buildSampleData('preview');
         setEvents(preview.events);
         setTasks(preview.tasks);
@@ -156,6 +169,7 @@ export function useHousehold(
       setTasks([]);
       setTriageDiffs([]);
       setFollowedEvents([]);
+      setLastPurgeUndo(loadUndoSnapshot(currentUser.uid));
       setAuthError(null);
       setNeedsExternalBrowser(false);
       unsubData = householdStore.subscribe(currentUser.uid, {
@@ -200,6 +214,120 @@ export function useHousehold(
     setWorkspaceError(msg);
   };
 
+  const pullFromGoogleCalendarInternal = async (options?: { skipExistingCheck?: boolean }) => {
+    const u = await ensureSignedIn();
+    if (!u) return;
+    setWorkspaceError(null);
+    setWorkspaceBusy(true);
+    try {
+      const items = await pullGoogleCalendarEvents(14);
+      setWorkspaceAuthorized(hasValidAccessToken());
+      const nowIso = new Date().toISOString();
+      const existingTitles = options?.skipExistingCheck
+        ? new Set<string>()
+        : new Set([
+            ...events.map((e) => `${e.date}|${e.title}`),
+            ...triageDiffs.map((d) => `${d.proposedDate}|${d.proposedTitle}`),
+          ]);
+      const drafts = items
+        .map((item) => mapGoogleEventToTriageDraft(item, u.uid, nowIso))
+        .filter((d) => !existingTitles.has(`${d.proposedDate}|${d.proposedTitle}`));
+
+      if (drafts.length === 0) {
+        onToast('Google Calendar is up to date — nothing new for your Inbox.');
+        return;
+      }
+      const added = await householdStore.enqueueTriageDrafts(drafts);
+      onQueuedTriage();
+      onToast(`Dropped ${added} Google Calendar ${added === 1 ? 'plan' : 'plans'} into your Inbox.`);
+    } catch (err) {
+      handleWorkspaceFailure(err);
+    } finally {
+      setWorkspaceBusy(false);
+    }
+  };
+
+  const undoPurgeInternal = async (explicitSnapshot?: PurgeUndoSnapshot | null): Promise<boolean> => {
+    const u = await ensureSignedIn();
+    if (!u) return false;
+    const target = explicitSnapshot ?? lastPurgeUndo;
+    if (!target || target.uid !== u.uid) return false;
+
+    setPurgeBusy(true);
+    try {
+      await householdStore.restorePurgeSnapshot(u.uid, target);
+      clearUndoSnapshot(u.uid);
+      setLastPurgeUndo(null);
+      onToast(`Restored ${formatPurgeSummary(target.counts, target.scope)}.`);
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not restore your previous data.';
+      onToast(msg);
+      return false;
+    } finally {
+      setPurgeBusy(false);
+    }
+  };
+
+  const runPurge = async (
+    scope: PurgeScope,
+    options?: { reimportAfter?: boolean }
+  ): Promise<boolean> => {
+    const u = await ensureSignedIn();
+    if (!u) return false;
+
+    const snapshot = buildPurgeSnapshot({
+      uid: u.uid,
+      scope,
+      events,
+      triageDiffs,
+      tasks,
+      reminderPrefs,
+    });
+
+    if (getTotalSnapshotItems(snapshot.counts) === 0) {
+      if (options?.reimportAfter) {
+        await pullFromGoogleCalendarInternal({ skipExistingCheck: true });
+      } else {
+        onToast(
+          scope === 'calendars'
+            ? 'Your calendar and Inbox are already empty.'
+            : 'Your account data is already clear.'
+        );
+      }
+      return false;
+    }
+
+    setPurgeBusy(true);
+    try {
+      await householdStore.purgeUserData(u.uid, snapshot);
+      saveUndoSnapshot(snapshot);
+      setLastPurgeUndo(snapshot);
+      const summary = formatPurgeSummary(snapshot.counts, scope);
+      onToast(
+        scope === 'calendars'
+          ? `Purged ${summary}. Ready to reimport.`
+          : `Cleared ${summary}.`,
+        {
+          label: 'Undo',
+          onPress: () => {
+            void undoPurgeInternal(snapshot);
+          },
+        }
+      );
+      if (options?.reimportAfter) {
+        await pullFromGoogleCalendarInternal({ skipExistingCheck: true });
+      }
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not clear your data. Please try again.';
+      onToast(msg);
+      return false;
+    } finally {
+      setPurgeBusy(false);
+    }
+  };
+
   return {
     user,
     authReady,
@@ -210,10 +338,13 @@ export function useHousehold(
     workspaceError,
     pendingMutation,
     events: mergedEvents,
+    ownedEventsCount: events.length,
     householdMembers,
     tasks,
     triageDiffs,
     reminderPrefs,
+    lastPurgeUndo,
+    purgeBusy,
 
     dismissWorkspaceError: () => setWorkspaceError(null),
 
@@ -246,34 +377,18 @@ export function useHousehold(
       }
     },
 
-    pullFromGoogleCalendar: async () => {
-      const u = await ensureSignedIn();
-      if (!u) return;
-      setWorkspaceError(null);
-      setWorkspaceBusy(true);
-      try {
-        const items = await pullGoogleCalendarEvents(14);
-        setWorkspaceAuthorized(hasValidAccessToken());
-        const nowIso = new Date().toISOString();
-        const existingTitles = new Set(
-          [...events.map((e) => `${e.date}|${e.title}`), ...triageDiffs.map((d) => `${d.proposedDate}|${d.proposedTitle}`)]
-        );
-        const drafts = items
-          .map((item) => mapGoogleEventToTriageDraft(item, u.uid, nowIso))
-          .filter((d) => !existingTitles.has(`${d.proposedDate}|${d.proposedTitle}`));
+    pullFromGoogleCalendar: () => pullFromGoogleCalendarInternal(),
 
-        if (drafts.length === 0) {
-          onToast('Google Calendar is up to date — nothing new for your Inbox.');
-          return;
-        }
-        const added = await householdStore.enqueueTriageDrafts(drafts);
-        onQueuedTriage();
-        onToast(`Dropped ${added} Google Calendar ${added === 1 ? 'plan' : 'plans'} into your Inbox.`);
-      } catch (err) {
-        handleWorkspaceFailure(err);
-      } finally {
-        setWorkspaceBusy(false);
-      }
+    purgeCalendars: (options?: { reimportAfter?: boolean }) =>
+      runPurge('calendars', options),
+
+    purgeAccountData: () => runPurge('account'),
+
+    undoLastPurge: () => undoPurgeInternal(),
+
+    dismissPurgeUndo: () => {
+      if (user) clearUndoSnapshot(user.uid);
+      setLastPurgeUndo(null);
     },
 
     pullFromGoogleTasks: async () => {

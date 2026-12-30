@@ -6,16 +6,28 @@ import { COLORS } from '../theme';
 import type { HouseholdEvent, NavTab, ReminderPreferences, TriageDiff } from '../types';
 import { formatDateISO, formatTime12h, isWithinQuietHours } from '../utils/schedule';
 import type { InstallMode } from '../services/pwaInstall';
+import {
+  formatPurgeSummary,
+  type PurgeScope,
+  type PurgeUndoSnapshot,
+} from '../services/accountReset';
 import { FamilySharingPanel } from '../components/FamilySharingPanel';
 import { DateTimeInput } from '../components/DateTimeInput';
 
 interface RemindersScreenProps {
   prefs: ReminderPreferences;
   events: HouseholdEvent[];
+  ownedEventsCount: number;
+  tasksCount: number;
   triageDiffs: TriageDiff[];
   user: User | null;
   installMode: InstallMode;
+  lastPurgeUndo: PurgeUndoSnapshot | null;
+  purgeBusy: boolean;
   onOpenInstallGuide: () => void;
+  onOpenResetModal: (scope: PurgeScope) => void;
+  onUndoLastPurge: () => Promise<boolean>;
+  onDismissPurgeUndo: () => void;
   onToast: (msg: string) => void;
   onSavePrefs: (updated: Omit<ReminderPreferences, 'id' | 'ownerId' | 'updatedAt'>) => Promise<void>;
   onDeepLink: (mode: NavTab, dateISO: string) => void;
@@ -34,10 +46,17 @@ function getDetectedTimezone(): string {
 export const RemindersScreen: React.FC<RemindersScreenProps> = ({
   prefs,
   events,
+  ownedEventsCount,
+  tasksCount,
   triageDiffs,
   user,
   installMode,
+  lastPurgeUndo,
+  purgeBusy,
   onOpenInstallGuide,
+  onOpenResetModal,
+  onUndoLastPurge,
+  onDismissPurgeUndo,
   onToast,
   onSavePrefs,
   onDeepLink,
@@ -287,6 +306,75 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
           onToast={onToast}
         />
       )}
+
+      {user && (
+        <View style={styles.resetCard}>
+          <View style={styles.resetHeaderRow}>
+            <View style={{ flex: 1, minWidth: 200 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="refresh-circle-outline" size={18} color={COLORS.error} />
+                <Text style={styles.cardTitle}>Account &amp; Calendar Reset</Text>
+              </View>
+              <Text style={styles.pageSubtitle}>
+                Purge your calendars for a clean reimport, or wipe all account data. Instant Undo is always included.
+              </Text>
+            </View>
+            <View style={styles.resetCountsPill}>
+              <Text style={styles.resetCountsText}>
+                {ownedEventsCount} {ownedEventsCount === 1 ? 'plan' : 'plans'} · {triageDiffs.length} inbox · {tasksCount}{' '}
+                {tasksCount === 1 ? 'reminder' : 'reminders'}
+              </Text>
+            </View>
+          </View>
+
+          {lastPurgeUndo && (
+            <View style={styles.inlineUndoBox}>
+              <View style={{ flex: 1, minWidth: 180 }}>
+                <Text style={styles.inlineUndoTitle}>Undo available</Text>
+                <Text style={styles.inlineUndoDetail}>
+                  Last cleared {formatPurgeSummary(lastPurgeUndo.counts, lastPurgeUndo.scope)}.
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <Pressable
+                  style={[styles.restoreBtn, purgeBusy && { opacity: 0.6 }]}
+                  onPress={() => void onUndoLastPurge()}
+                  disabled={purgeBusy}
+                >
+                  <Ionicons name="arrow-undo-outline" size={14} color="#FFFFFF" />
+                  <Text style={styles.primaryBtnText}>
+                    {purgeBusy ? 'Restoring...' : 'Undo & Restore'}
+                  </Text>
+                </Pressable>
+                <Pressable style={styles.dismissMiniBtn} onPress={onDismissPurgeUndo}>
+                  <Text style={styles.dismissMiniText}>Dismiss</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+          <View style={styles.resetBtnRow}>
+            <Pressable
+              style={[styles.resetOutlineBtn, purgeBusy && { opacity: 0.6 }]}
+              onPress={() => onOpenResetModal('calendars')}
+              disabled={purgeBusy}
+            >
+              <Ionicons name="calendar-clear-outline" size={15} color={COLORS.primary} />
+              <Text style={[styles.resetOutlineBtnText, { color: COLORS.primary }]}>
+                Purge Calendars to Reimport
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.resetDangerBtn, purgeBusy && { opacity: 0.6 }]}
+              onPress={() => onOpenResetModal('account')}
+              disabled={purgeBusy}
+            >
+              <Ionicons name="trash-outline" size={15} color={COLORS.error} />
+              <Text style={styles.resetDangerBtnText}>Blow Away Account Data</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
     </View>
   );
 };
@@ -396,5 +484,116 @@ const styles = StyleSheet.create({
   subTabTextActive: {
     color: COLORS.inkPrimary,
     fontWeight: '700',
+  },
+  resetCard: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 16,
+    padding: 16,
+    gap: 12,
+  },
+  resetHeaderRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  resetCountsPill: {
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  resetCountsText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  inlineUndoBox: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: COLORS.sageBg,
+    borderWidth: 1,
+    borderColor: COLORS.sageBorder,
+    borderRadius: 12,
+    padding: 12,
+  },
+  inlineUndoTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.onSageContainer,
+  },
+  inlineUndoDetail: {
+    fontSize: 12,
+    color: COLORS.onSageContainer,
+    marginTop: 2,
+  },
+  restoreBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.sage,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 9,
+  },
+  dismissMiniBtn: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+  },
+  dismissMiniText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  resetBtnRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  resetOutlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  resetOutlineBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  resetDangerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: COLORS.errorBg,
+    borderWidth: 1,
+    borderColor: COLORS.error,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  resetDangerBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.error,
   },
 });
