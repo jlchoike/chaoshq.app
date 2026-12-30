@@ -306,6 +306,69 @@
         "triageSummaryEnabled",
         "updatedAt"
       ]
+    },
+    "HouseholdContact": {
+      "title": "Household Contact",
+      "description": "A saved contact shared across a household for quick-picking plan owners, participants, logistics assignees, and reminders.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the household member who created this contact",
+          "maxLength": 128
+        },
+        "householdId": {
+          "type": "string",
+          "description": "Parent household document ID",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Contact display name",
+          "maxLength": 60
+        },
+        "role": {
+          "type": "string",
+          "description": "Contact role tag (family, sitter, carpool, coach, school, neighbor, other)",
+          "maxLength": 24
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional phone number",
+          "maxLength": 32
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional email address",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional helpful notes (e.g. pickup days, car color, allergies)",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp when created",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp when last updated",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "householdId",
+        "name",
+        "role",
+        "phone",
+        "email",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -324,6 +387,10 @@
     "/reminder_prefs/{prefId}": {
       "schema": "ReminderPreferences",
       "description": "Per-user quiet hours and zero-noise reminder preferences"
+    },
+    "/households/{householdId}/contacts/{contactId}": {
+      "schema": "HouseholdContact",
+      "description": "Saved household-shared contacts for quick assignment in plans and reminders"
     }
   }
 }

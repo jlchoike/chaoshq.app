@@ -29,6 +29,7 @@ import {
   pushTaskToGoogleTasks,
 } from '../services/workspaceSync';
 import type {
+  HouseholdContact,
   HouseholdEvent,
   HouseholdTask,
   LogisticsChip,
@@ -36,6 +37,7 @@ import type {
   TriageDiff,
   TriageSourceType,
 } from '../types';
+import type { ContactDraft } from '../services/contactsDomain';
 
 export function useHousehold(
   selectedDate: string,
@@ -57,9 +59,11 @@ export function useHousehold(
   const defaultPrefs = useMemo(() => buildSampleData('preview').reminderPrefs, []);
   const [events, setEvents] = useState<HouseholdEvent[]>([]);
   const [followedEvents, setFollowedEvents] = useState<HouseholdEvent[]>([]);
+  const [householdId, setHouseholdId] = useState<string | null>(null);
   const [householdMembers, setHouseholdMembers] = useState<
     { uid: string; name: string; email: string; role: string }[]
   >([]);
+  const [contacts, setContacts] = useState<HouseholdContact[]>([]);
   const [tasks, setTasks] = useState<HouseholdTask[]>([]);
   const [triageDiffs, setTriageDiffs] = useState<TriageDiff[]>([]);
   const [reminderPrefs, setReminderPrefs] = useState<ReminderPreferences>(defaultPrefs);
@@ -76,8 +80,14 @@ export function useHousehold(
       });
       if (!res.ok) return;
       const body = (await res.json()) as {
-        household?: { members?: { uid: string; name: string; email: string; role: string }[] };
+        household?: {
+          id?: string;
+          members?: { uid: string; name: string; email: string; role: string }[];
+        };
       };
+      if (body.household?.id) {
+        setHouseholdId(body.household.id);
+      }
       if (Array.isArray(body.household?.members)) {
         setHouseholdMembers(body.household.members);
       }
@@ -154,6 +164,7 @@ export function useHousehold(
         clearAccessToken();
         setWorkspaceAuthorized(false);
         setFollowedEvents([]);
+        setHouseholdId(null);
         setHouseholdMembers([]);
         setLastPurgeUndo(null);
         const preview = buildSampleData('preview');
@@ -161,6 +172,7 @@ export function useHousehold(
         setTasks(preview.tasks);
         setTriageDiffs(preview.triageDiffs);
         setReminderPrefs(preview.reminderPrefs);
+        setContacts(preview.contacts);
         return;
       }
 
@@ -169,6 +181,8 @@ export function useHousehold(
       setTasks([]);
       setTriageDiffs([]);
       setFollowedEvents([]);
+      setContacts([]);
+      setHouseholdId(currentUser.uid);
       setLastPurgeUndo(loadUndoSnapshot(currentUser.uid));
       setAuthError(null);
       setNeedsExternalBrowser(false);
@@ -187,6 +201,12 @@ export function useHousehold(
       unsubAuth();
     };
   }, []);
+
+  useEffect(() => {
+    if (!user || !householdId) return;
+    const unsub = householdStore.subscribeContacts(householdId, setContacts);
+    return () => unsub();
+  }, [user, householdId]);
 
   const mergedEvents = useMemo(() => {
     if (followedEvents.length === 0) return events;
@@ -339,12 +359,44 @@ export function useHousehold(
     pendingMutation,
     events: mergedEvents,
     ownedEventsCount: events.length,
+    householdId,
     householdMembers,
+    contacts,
     tasks,
     triageDiffs,
     reminderPrefs,
     lastPurgeUndo,
     purgeBusy,
+
+    refreshHousehold: async () => {
+      if (auth.currentUser) {
+        await loadHouseholdMembers(auth.currentUser);
+      }
+    },
+
+    createContact: async (draft: ContactDraft) => {
+      const u = await ensureSignedIn();
+      if (!u) return;
+      const targetHouseholdId = householdId || u.uid;
+      await householdStore.createContact(u.uid, targetHouseholdId, draft);
+      onToast(`Saved "${draft.name.trim()}" to Contacts.`);
+    },
+
+    updateContact: async (contactId: string, draft: ContactDraft) => {
+      const u = await ensureSignedIn();
+      if (!u) return;
+      const targetHouseholdId = householdId || u.uid;
+      await householdStore.updateContact(targetHouseholdId, contactId, draft);
+      onToast(`Updated "${draft.name.trim()}".`);
+    },
+
+    deleteContact: async (contactId: string, contactName?: string) => {
+      const u = await ensureSignedIn();
+      if (!u) return;
+      const targetHouseholdId = householdId || u.uid;
+      await householdStore.deleteContact(targetHouseholdId, contactId);
+      onToast(contactName ? `Removed "${contactName}" from Contacts.` : 'Contact removed.');
+    },
 
     dismissWorkspaceError: () => setWorkspaceError(null),
 

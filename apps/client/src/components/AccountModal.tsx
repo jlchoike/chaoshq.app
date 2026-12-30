@@ -15,6 +15,7 @@ interface AccountModalProps {
   ownedEventsCount: number;
   triageCount: number;
   tasksCount: number;
+  contactsCount: number;
   workspaceAuthorized: boolean;
   workspaceBusy: boolean;
   purgeBusy: boolean;
@@ -27,6 +28,7 @@ interface AccountModalProps {
   onUndoLastPurge: () => Promise<boolean>;
   onDismissPurgeUndo: () => void;
   onOpenHeadsUp: () => void;
+  onOpenContacts: () => void;
 }
 
 export const AccountModal: React.FC<AccountModalProps> = ({
@@ -35,6 +37,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   ownedEventsCount,
   triageCount,
   tasksCount,
+  contactsCount,
   workspaceAuthorized,
   workspaceBusy,
   purgeBusy,
@@ -47,6 +50,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onUndoLastPurge,
   onDismissPurgeUndo,
   onOpenHeadsUp,
+  onOpenContacts,
 }) => {
   if (!user) return null;
 
@@ -161,7 +165,30 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <Text style={styles.countNum}>{tasksCount}</Text>
                   <Text style={styles.countLabel}>Reminders</Text>
                 </View>
+                <View style={styles.countChip}>
+                  <Text style={styles.countNum}>{contactsCount}</Text>
+                  <Text style={styles.countLabel}>Contacts</Text>
+                </View>
               </View>
+
+              <Pressable
+                style={styles.outlineActionBtn}
+                onPress={() => {
+                  onClose();
+                  onOpenContacts();
+                }}
+              >
+                <Ionicons name="people-outline" size={15} color={COLORS.primary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.actionBtnTitle, { color: COLORS.inkPrimary }]}>
+                    Manage Household Contacts
+                  </Text>
+                  <Text style={styles.actionBtnSub}>
+                    Save family, sitters, coaches &amp; carpool parents for 1-tap plan assignment
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={15} color={COLORS.inkMuted} />
+              </Pressable>
 
               {lastPurgeUndo && (
                 <View style={styles.undoBox}>

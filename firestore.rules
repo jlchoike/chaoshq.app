@@ -16,6 +16,10 @@ rules_version = '2';
 // - Collection reminder_prefs (ID: user UID) -> fields: ownerId (string, required, immutable, <=128), timezone (string, <=64),
 //   quietStart (HH:MM), quietEnd (HH:MM), morningDigestTime (HH:MM), leadMinutes (number, 5..240),
 //   logisticsNudges (bool), triageSummaryEnabled (bool), updatedAt (string, <=40)
+// - Subcollection households/{householdId}/contacts (ID: auto) -> fields: ownerId (string, required, immutable, <=128),
+//   householdId (string, required, immutable, == path householdId, <=128), name (string, 1..60),
+//   role (enum: family|sitter|carpool|coach|school|neighbor|other), phone (string, <=32),
+//   email (string, <=120), notes (string, <=240), createdAt (string, immutable, <=40), updatedAt (string, <=40)
 //
 // Access Matrix:
 // - events: get/list/delete: owner (resource.data.ownerId == request.auth.uid);
@@ -29,6 +33,9 @@ rules_version = '2';
 //                 update: owner -> status, resolvedAt, targetEventId, proposedTitle, proposedDate, proposedStartTime, proposedEndTime, proposedLocation, proposedCategory, proposedChips, actionType, confidence
 // - reminder_prefs: get/list: owner (resource.data.ownerId == request.auth.uid);
 //                   create/update/delete: owner matching doc ID (isOwner(prefId) && ownerId == request.auth.uid)
+// - households/{householdId}/contacts: get/list/delete: household member (request.auth.uid == householdId || request.auth.uid in households/{householdId}.memberUids);
+//                                      create: household member (ownerId == request.auth.uid && householdId == path householdId);
+//                                      update: household member -> name, role, phone, email, notes, updatedAt (ownerId, householdId, createdAt immutable)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -194,7 +201,8 @@ service cloud.firestore {
     }
 
     match /reminder_prefs/{prefId} {
-      allow get, list: if isDocOwner();
+      allow get: if isOwner(prefId);
+      allow list: if isDocOwner();
       allow create: if isOwner(prefId)
         && request.resource.data.ownerId == request.auth.uid
         && isValidReminderPrefs(request.resource.data);
@@ -203,6 +211,49 @@ service cloud.firestore {
         && areImmutableFieldsUnchanged(['ownerId'])
         && isValidReminderPrefs(request.resource.data);
       allow delete: if isOwner(prefId) && isDocOwner();
+    }
+
+    function hasMemberUid(data) {
+      return data.get('memberUids', []) is list && request.auth.uid in data.get('memberUids', []);
+    }
+
+    function isHouseholdMember(householdId) {
+      return isAuthenticated()
+        && householdId is string
+        && householdId.size() > 0
+        && householdId.size() <= 128
+        && (request.auth.uid == householdId
+          || (exists(/databases/$(database)/documents/households/$(householdId))
+            && hasMemberUid(get(/databases/$(database)/documents/households/$(householdId)).data)));
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll([
+          'ownerId', 'householdId', 'name', 'role', 'phone', 'email', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'householdId', 'name', 'role', 'phone', 'email', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.householdId is string && data.householdId.size() > 0 && data.householdId.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 60
+        && data.role is string && data.role in ['family', 'sitter', 'carpool', 'coach', 'school', 'neighbor', 'other']
+        && data.phone is string && data.phone.size() <= 32
+        && data.email is string && data.email.size() <= 120
+        && data.notes is string && data.notes.size() <= 240
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 40;
+    }
+
+    match /households/{householdId}/contacts/{contactId} {
+      allow get, list, delete: if isHouseholdMember(householdId);
+      allow create: if isHouseholdMember(householdId)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.householdId == householdId
+        && isValidContact(request.resource.data);
+      allow update: if isHouseholdMember(householdId)
+        && areImmutableFieldsUnchanged(['ownerId', 'householdId', 'createdAt'])
+        && isValidContact(request.resource.data);
     }
 
     match /{document=**} {

@@ -21,6 +21,7 @@ import type { PlaybookId } from './src/services/playbooks';
 import { formatDateISO } from './src/utils/schedule';
 import { WorkspaceConfirmModal } from './src/components/WorkspaceConfirmModal';
 import { AccountModal } from './src/components/AccountModal';
+import { ContactsModal } from './src/components/ContactsModal';
 import { AccountResetModal } from './src/components/AccountResetModal';
 import { WelcomeTourModal } from './src/components/WelcomeTourModal';
 import { ScreenGuideOverlay } from './src/components/ScreenGuideOverlay';
@@ -111,7 +112,14 @@ function AuthenticatedApp() {
   const [playbookInitialTemplateId, setPlaybookInitialTemplateId] = useState<PlaybookId | null>(null);
   const [quickStartModalOpen, setQuickStartModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [contactsModalOpen, setContactsModalOpen] = useState(false);
+  const [contactsInitialDraftName, setContactsInitialDraftName] = useState<string | undefined>(undefined);
   const [resetModalScope, setResetModalScope] = useState<PurgeScope | null>(null);
+
+  const openContacts = (initialName?: string) => {
+    setContactsInitialDraftName(initialName);
+    setContactsModalOpen(true);
+  };
 
   const openPlaybooks = (templateId?: PlaybookId) => {
     setQuickStartModalOpen(false);
@@ -189,6 +197,7 @@ function AuthenticatedApp() {
           });
           if (res.ok) {
             showToast('Joined your family household!');
+            void household.refreshHousehold();
           } else {
             const err = await res.json().catch(() => ({}));
             showToast(err.error || 'Could not join that household invite.');
@@ -597,8 +606,13 @@ function AuthenticatedApp() {
             onSwitchMode={setActiveTab}
             events={household.events}
             tasks={household.tasks}
+            contacts={household.contacts}
             householdMembers={household.householdMembers}
             currentUserName={household.user?.displayName || ''}
+            onOpenContacts={openContacts}
+            onQuickSaveContact={(name) =>
+              household.createContact({ name, role: 'other', phone: '', email: '', notes: '' })
+            }
             onCreateEvent={household.createEvent}
             onUpdateEvent={household.updateEvent}
             onUpdateEventPeople={household.updateEventPeople}
@@ -689,6 +703,7 @@ function AuthenticatedApp() {
         ownedEventsCount={household.ownedEventsCount}
         triageCount={household.triageDiffs.length}
         tasksCount={household.tasks.length}
+        contactsCount={household.contacts.length}
         workspaceAuthorized={household.workspaceAuthorized}
         workspaceBusy={household.workspaceBusy}
         purgeBusy={household.purgeBusy}
@@ -701,6 +716,22 @@ function AuthenticatedApp() {
         onUndoLastPurge={household.undoLastPurge}
         onDismissPurgeUndo={household.dismissPurgeUndo}
         onOpenHeadsUp={() => setActiveTab('reminders')}
+        onOpenContacts={() => openContacts()}
+      />
+
+      <ContactsModal
+        visible={contactsModalOpen}
+        contacts={household.contacts}
+        householdMembers={household.householdMembers}
+        isSignedIn={Boolean(household.user)}
+        initialDraftName={contactsInitialDraftName}
+        onClose={() => {
+          setContactsModalOpen(false);
+          setContactsInitialDraftName(undefined);
+        }}
+        onCreateContact={household.createContact}
+        onUpdateContact={household.updateContact}
+        onDeleteContact={household.deleteContact}
       />
 
       <AccountResetModal

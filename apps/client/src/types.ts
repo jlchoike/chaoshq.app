@@ -6,6 +6,20 @@ export type TriageSourceType = 'sms' | 'flyer' | 'ics' | 'paper_snapshot';
 export type TriageActionType = 'create_event' | 'update_event' | 'create_task';
 export type TriageStatus = 'pending' | 'approved' | 'merged' | 'dismissed';
 export type NavTab = 'day' | 'week' | 'month' | 'triage' | 'paper' | 'reminders';
+export type ContactRole = 'family' | 'sitter' | 'carpool' | 'coach' | 'school' | 'neighbor' | 'other';
+
+export interface HouseholdContact {
+  id: string;
+  ownerId: string;
+  householdId: string;
+  name: string;
+  role: ContactRole;
+  phone: string;
+  email: string;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface LogisticsChip {
   id: string;

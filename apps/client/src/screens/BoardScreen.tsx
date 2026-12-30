@@ -15,6 +15,7 @@ import { COLORS } from '../theme';
 import type {
   ChipType,
   EventCategory,
+  HouseholdContact,
   HouseholdEvent,
   HouseholdMemberInfo,
   HouseholdTask,
@@ -23,6 +24,11 @@ import type {
   TriageSourceType,
   Visibility,
 } from '../types';
+import {
+  buildSuggestedPeople,
+  getContactRoleLabel,
+  isSavedContactName,
+} from '../services/contactsDomain';
 import {
   addDays,
   formatCopyDayText,
@@ -43,8 +49,11 @@ interface BoardScreenProps {
   onSwitchMode: (mode: Extract<NavTab, 'day' | 'week' | 'month'>) => void;
   events: HouseholdEvent[];
   tasks: HouseholdTask[];
+  contacts?: HouseholdContact[];
   householdMembers?: HouseholdMemberInfo[];
   currentUserName?: string;
+  onOpenContacts?: (initialName?: string) => void;
+  onQuickSaveContact?: (name: string) => Promise<void>;
   onCreateEvent: (draft: Omit<HouseholdEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   onUpdateEvent: (
     eventId: string,
@@ -97,8 +106,11 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   onSwitchMode,
   events,
   tasks,
+  contacts = [],
   householdMembers = [],
   currentUserName = '',
+  onOpenContacts,
+  onQuickSaveContact,
   onCreateEvent,
   onUpdateEvent,
   onUpdateEventPeople,
@@ -159,27 +171,21 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   const [chipLabel, setChipLabel] = useState('');
   const [chipAssignee, setChipAssignee] = useState('');
 
-  const suggestedPeople = useMemo(() => {
-    const seen = new Set<string>();
-    const names: string[] = [];
-    const pushName = (raw?: string) => {
-      const cleaned = (raw || '').trim().slice(0, 60);
-      if (!cleaned) return;
-      const key = cleaned.toLowerCase();
-      if (seen.has(key)) return;
-      seen.add(key);
-      names.push(cleaned);
-    };
-    if (currentUserName) pushName(currentUserName.split(' ')[0]);
-    for (const m of householdMembers) {
-      pushName(m.name ? m.name.split(' ')[0] : m.email.split('@')[0]);
-    }
-    for (const ev of events) {
-      if (ev.planOwner) pushName(ev.planOwner);
-      for (const p of ev.participants || []) pushName(p);
-    }
-    return names.slice(0, 12);
-  }, [currentUserName, householdMembers, events]);
+  const suggestedPeople = useMemo(
+    () =>
+      buildSuggestedPeople({
+        contacts,
+        householdMembers,
+        events,
+        currentUserName,
+      }),
+    [contacts, householdMembers, events, currentUserName]
+  );
+
+  const formatPersonPillLabel = (person: { name: string; role?: HouseholdContact['role']; isSavedContact: boolean }) =>
+    person.isSavedContact && person.role && person.role !== 'other'
+      ? `${person.name} · ${getContactRoleLabel(person.role)}`
+      : person.name;
 
   const addParticipantToList = (
     raw: string,
@@ -1056,19 +1062,32 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 maxLength={200}
               />
 
-              <Text style={styles.fieldLabel}>Plan Owner (who's leading this?)</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
+                <Text style={[styles.fieldLabel, { marginTop: 0 }]}>Plan Owner (who's leading this?)</Text>
+                {onOpenContacts && (
+                  <Pressable
+                    onPress={() => onOpenContacts()}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 }}
+                  >
+                    <Ionicons name="people-outline" size={13} color={COLORS.primary} />
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.primary }}>
+                      Manage Contacts
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
               {suggestedPeople.length > 0 && (
                 <View style={[styles.pillPicker, { marginBottom: 6 }]}>
-                  {suggestedPeople.map((name) => {
-                    const active = evPlanOwner.trim().toLowerCase() === name.toLowerCase();
+                  {suggestedPeople.map((person) => {
+                    const active = evPlanOwner.trim().toLowerCase() === person.name.toLowerCase();
                     return (
                       <Pressable
-                        key={`owner-${name}`}
+                        key={`owner-${person.name}`}
                         style={[styles.pickerPill, active && styles.pickerPillActive]}
-                        onPress={() => setEvPlanOwner(active ? '' : name)}
+                        onPress={() => setEvPlanOwner(active ? '' : person.name)}
                       >
                         <Text style={[styles.pickerPillText, active && styles.pickerPillTextActive]}>
-                          {name}
+                          {formatPersonPillLabel(person)}
                         </Text>
                       </Pressable>
                     );
@@ -1082,20 +1101,33 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 placeholder="e.g., Jamie, Alex, Grandma..."
                 maxLength={60}
               />
+              {onQuickSaveContact &&
+                evPlanOwner.trim().length > 0 &&
+                !isSavedContactName(evPlanOwner, contacts) && (
+                  <Pressable
+                    style={styles.quickSaveContactBtn}
+                    onPress={() => void onQuickSaveContact(evPlanOwner.trim())}
+                  >
+                    <Ionicons name="person-add-outline" size={13} color={COLORS.primary} />
+                    <Text style={styles.quickSaveContactText}>
+                      Save "{evPlanOwner.trim()}" to Contacts
+                    </Text>
+                  </Pressable>
+                )}
 
               <Text style={styles.fieldLabel}>Participants (who's going?)</Text>
               {suggestedPeople.length > 0 && (
                 <View style={[styles.pillPicker, { marginBottom: 6 }]}>
-                  {suggestedPeople.map((name) => {
-                    const active = evParticipants.some((p) => p.toLowerCase() === name.toLowerCase());
+                  {suggestedPeople.map((person) => {
+                    const active = evParticipants.some((p) => p.toLowerCase() === person.name.toLowerCase());
                     return (
                       <Pressable
-                        key={`part-${name}`}
+                        key={`part-${person.name}`}
                         style={[styles.pickerPill, active && styles.pickerPillActive]}
-                        onPress={() => toggleParticipantInList(name, evParticipants, setEvParticipants)}
+                        onPress={() => toggleParticipantInList(person.name, evParticipants, setEvParticipants)}
                       >
                         <Text style={[styles.pickerPillText, active && styles.pickerPillTextActive]}>
-                          {active ? `✓ ${name}` : `+ ${name}`}
+                          {active ? `✓ ${person.name}` : `+ ${formatPersonPillLabel(person)}`}
                         </Text>
                       </Pressable>
                     );
@@ -1143,6 +1175,25 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                   <Text style={styles.secondaryBtnText}>Add</Text>
                 </Pressable>
               </View>
+              {onQuickSaveContact &&
+                evParticipantDraft.trim().length > 0 &&
+                !evParticipantDraft.includes(',') &&
+                !isSavedContactName(evParticipantDraft, contacts) && (
+                  <Pressable
+                    style={styles.quickSaveContactBtn}
+                    onPress={() => {
+                      const trimmed = evParticipantDraft.trim();
+                      addParticipantToList(trimmed, evParticipants, setEvParticipants);
+                      setEvParticipantDraft('');
+                      void onQuickSaveContact(trimmed);
+                    }}
+                  >
+                    <Ionicons name="person-add-outline" size={13} color={COLORS.primary} />
+                    <Text style={styles.quickSaveContactText}>
+                      Add &amp; save "{evParticipantDraft.trim()}" to Contacts
+                    </Text>
+                  </Pressable>
+                )}
 
               <Pressable
                 style={styles.moreOptionsToggle}
@@ -1271,8 +1322,52 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 ) : null}
               </>
             )}
-            <Text style={styles.fieldLabel}>Who's handling this? (optional)</Text>
-            <TextInput style={styles.input} value={tAssignee} onChangeText={setTAssignee} placeholder="Jamie, Alex, Grandma..." />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
+              <Text style={[styles.fieldLabel, { marginTop: 0 }]}>Who's handling this? (optional)</Text>
+              {onOpenContacts && (
+                <Pressable
+                  onPress={() => onOpenContacts()}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 }}
+                >
+                  <Ionicons name="people-outline" size={13} color={COLORS.primary} />
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.primary }}>
+                    Contacts
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+            {suggestedPeople.length > 0 && (
+              <View style={[styles.pillPicker, { marginBottom: 6 }]}>
+                {suggestedPeople.map((person) => {
+                  const active = tAssignee.trim().toLowerCase() === person.name.toLowerCase();
+                  return (
+                    <Pressable
+                      key={`task-assignee-${person.name}`}
+                      style={[styles.pickerPill, active && styles.pickerPillActive]}
+                      onPress={() => setTAssignee(active ? '' : person.name)}
+                    >
+                      <Text style={[styles.pickerPillText, active && styles.pickerPillTextActive]}>
+                        {formatPersonPillLabel(person)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <TextInput style={styles.input} value={tAssignee} onChangeText={setTAssignee} placeholder="Jamie, Alex, Grandma..." maxLength={60} />
+            {onQuickSaveContact &&
+              tAssignee.trim().length > 0 &&
+              !isSavedContactName(tAssignee, contacts) && (
+                <Pressable
+                  style={styles.quickSaveContactBtn}
+                  onPress={() => void onQuickSaveContact(tAssignee.trim())}
+                >
+                  <Ionicons name="person-add-outline" size={13} color={COLORS.primary} />
+                  <Text style={styles.quickSaveContactText}>
+                    Save "{tAssignee.trim()}" to Contacts
+                  </Text>
+                </Pressable>
+              )}
             <View style={styles.modalFooter}>
               <Pressable style={styles.secondaryBtn} onPress={() => setShowTaskModal(false)}>
                 <Text style={styles.secondaryBtnText}>Cancel</Text>
@@ -1350,8 +1445,52 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
               placeholder="e.g., Pickup after practice, Orange slices"
               maxLength={60}
             />
-            <Text style={styles.fieldLabel}>Who's on it? (leave blank if still open)</Text>
-            <TextInput style={styles.input} value={chipAssignee} onChangeText={setChipAssignee} placeholder="e.g., Jamie, Grandma Linda" />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
+              <Text style={[styles.fieldLabel, { marginTop: 0 }]}>Who's on it? (leave blank if still open)</Text>
+              {onOpenContacts && (
+                <Pressable
+                  onPress={() => onOpenContacts()}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 }}
+                >
+                  <Ionicons name="people-outline" size={13} color={COLORS.primary} />
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.primary }}>
+                    Contacts
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+            {suggestedPeople.length > 0 && (
+              <View style={[styles.pillPicker, { marginBottom: 6 }]}>
+                {suggestedPeople.map((person) => {
+                  const active = chipAssignee.trim().toLowerCase() === person.name.toLowerCase();
+                  return (
+                    <Pressable
+                      key={`chip-assignee-${person.name}`}
+                      style={[styles.pickerPill, active && styles.pickerPillActive]}
+                      onPress={() => setChipAssignee(active ? '' : person.name)}
+                    >
+                      <Text style={[styles.pickerPillText, active && styles.pickerPillTextActive]}>
+                        {formatPersonPillLabel(person)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <TextInput style={styles.input} value={chipAssignee} onChangeText={setChipAssignee} placeholder="e.g., Jamie, Grandma Linda" maxLength={60} />
+            {onQuickSaveContact &&
+              chipAssignee.trim().length > 0 &&
+              !isSavedContactName(chipAssignee, contacts) && (
+                <Pressable
+                  style={styles.quickSaveContactBtn}
+                  onPress={() => void onQuickSaveContact(chipAssignee.trim())}
+                >
+                  <Ionicons name="person-add-outline" size={13} color={COLORS.primary} />
+                  <Text style={styles.quickSaveContactText}>
+                    Save "{chipAssignee.trim()}" to Contacts
+                  </Text>
+                </Pressable>
+              )}
             <View style={styles.modalFooter}>
               <Pressable style={styles.secondaryBtn} onPress={() => setChipModalEvent(null)}>
                 <Text style={styles.secondaryBtnText}>Cancel</Text>
@@ -1382,19 +1521,32 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
               </View>
               <Text style={styles.cardSubtitle}>For {peopleModalEvent?.title}</Text>
 
-              <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Plan Owner (who's leading this?)</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
+                <Text style={[styles.fieldLabel, { marginTop: 0 }]}>Plan Owner (who's leading this?)</Text>
+                {onOpenContacts && (
+                  <Pressable
+                    onPress={() => onOpenContacts()}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 }}
+                  >
+                    <Ionicons name="people-outline" size={13} color={COLORS.primary} />
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.primary }}>
+                      Manage Contacts
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
               {suggestedPeople.length > 0 && (
                 <View style={[styles.pillPicker, { marginBottom: 6 }]}>
-                  {suggestedPeople.map((name) => {
-                    const active = pmOwner.trim().toLowerCase() === name.toLowerCase();
+                  {suggestedPeople.map((person) => {
+                    const active = pmOwner.trim().toLowerCase() === person.name.toLowerCase();
                     return (
                       <Pressable
-                        key={`pm-owner-${name}`}
+                        key={`pm-owner-${person.name}`}
                         style={[styles.pickerPill, active && styles.pickerPillActive]}
-                        onPress={() => setPmOwner(active ? '' : name)}
+                        onPress={() => setPmOwner(active ? '' : person.name)}
                       >
                         <Text style={[styles.pickerPillText, active && styles.pickerPillTextActive]}>
-                          {name}
+                          {formatPersonPillLabel(person)}
                         </Text>
                       </Pressable>
                     );
@@ -1408,20 +1560,33 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 placeholder="e.g., Jamie, Alex, Grandma..."
                 maxLength={60}
               />
+              {onQuickSaveContact &&
+                pmOwner.trim().length > 0 &&
+                !isSavedContactName(pmOwner, contacts) && (
+                  <Pressable
+                    style={styles.quickSaveContactBtn}
+                    onPress={() => void onQuickSaveContact(pmOwner.trim())}
+                  >
+                    <Ionicons name="person-add-outline" size={13} color={COLORS.primary} />
+                    <Text style={styles.quickSaveContactText}>
+                      Save "{pmOwner.trim()}" to Contacts
+                    </Text>
+                  </Pressable>
+                )}
 
               <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Participants (who's going?)</Text>
               {suggestedPeople.length > 0 && (
                 <View style={[styles.pillPicker, { marginBottom: 6 }]}>
-                  {suggestedPeople.map((name) => {
-                    const active = pmParticipants.some((p) => p.toLowerCase() === name.toLowerCase());
+                  {suggestedPeople.map((person) => {
+                    const active = pmParticipants.some((p) => p.toLowerCase() === person.name.toLowerCase());
                     return (
                       <Pressable
-                        key={`pm-part-${name}`}
+                        key={`pm-part-${person.name}`}
                         style={[styles.pickerPill, active && styles.pickerPillActive]}
-                        onPress={() => toggleParticipantInList(name, pmParticipants, setPmParticipants)}
+                        onPress={() => toggleParticipantInList(person.name, pmParticipants, setPmParticipants)}
                       >
                         <Text style={[styles.pickerPillText, active && styles.pickerPillTextActive]}>
-                          {active ? `✓ ${name}` : `+ ${name}`}
+                          {active ? `✓ ${person.name}` : `+ ${formatPersonPillLabel(person)}`}
                         </Text>
                       </Pressable>
                     );
@@ -1469,6 +1634,25 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                   <Text style={styles.secondaryBtnText}>Add</Text>
                 </Pressable>
               </View>
+              {onQuickSaveContact &&
+                pmDraft.trim().length > 0 &&
+                !pmDraft.includes(',') &&
+                !isSavedContactName(pmDraft, contacts) && (
+                  <Pressable
+                    style={styles.quickSaveContactBtn}
+                    onPress={() => {
+                      const trimmed = pmDraft.trim();
+                      addParticipantToList(trimmed, pmParticipants, setPmParticipants);
+                      setPmDraft('');
+                      void onQuickSaveContact(trimmed);
+                    }}
+                  >
+                    <Ionicons name="person-add-outline" size={13} color={COLORS.primary} />
+                    <Text style={styles.quickSaveContactText}>
+                      Add &amp; save "{pmDraft.trim()}" to Contacts
+                    </Text>
+                  </Pressable>
+                )}
 
               <View style={styles.modalFooter}>
                 <Pressable style={styles.secondaryBtn} onPress={() => setPeopleModalEvent(null)}>
@@ -1566,6 +1750,27 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                   <View style={{ flex: 1 }}>
                     <Text style={styles.addOptionTitle}>Scan Paper or Flyer</Text>
                     <Text style={styles.addOptionSub}>Wall calendar, school sheet, or lunch order → Inbox</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={COLORS.inkMuted} />
+                </Pressable>
+              )}
+
+              {onOpenContacts && (
+                <Pressable
+                  style={styles.addOptionRow}
+                  onPress={() => {
+                    setShowAddSheet(false);
+                    onOpenContacts();
+                  }}
+                >
+                  <View style={[styles.addOptionIcon, { backgroundColor: COLORS.slateBg }]}>
+                    <Ionicons name="people-outline" size={18} color={COLORS.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.addOptionTitle}>Household Contacts</Text>
+                    <Text style={styles.addOptionSub}>
+                      Manage family, sitters, coaches &amp; carpool parents ({contacts.length})
+                    </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={COLORS.inkMuted} />
                 </Pressable>
@@ -1977,5 +2182,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.inkPrimary,
+  },
+  quickSaveContactBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: COLORS.slateBg,
+    borderWidth: 1,
+    borderColor: COLORS.slateBorder,
+  },
+  quickSaveContactText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.primary,
   },
 });

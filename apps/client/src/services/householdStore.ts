@@ -15,6 +15,7 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { buildSampleData } from '../sampleData';
 import type {
+  HouseholdContact,
   HouseholdEvent,
   HouseholdTask,
   LogisticsChip,
@@ -29,6 +30,7 @@ import {
   serializeTriageDiffForCreate,
   type PurgeUndoSnapshot,
 } from './accountReset';
+import { normalizeContactDraft, type ContactDraft } from './contactsDomain';
 import { mergeDiffIntoEvent, toggleChipInList } from './householdDomain';
 
 export interface HouseholdSubscriptions {
@@ -550,6 +552,87 @@ export const householdStore = {
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'restore');
+    }
+  },
+
+  subscribeContacts(
+    householdId: string,
+    onContacts: (contacts: HouseholdContact[]) => void
+  ): Unsubscribe {
+    const colPath = `households/${householdId}/contacts`;
+    return onSnapshot(
+      collection(db, 'households', householdId, 'contacts'),
+      (snap) => {
+        onContacts(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<HouseholdContact, 'id'>),
+          }))
+        );
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, colPath)
+    );
+  },
+
+  async createContact(
+    uid: string,
+    householdId: string,
+    draft: ContactDraft
+  ): Promise<void> {
+    const clean = normalizeContactDraft(draft);
+    if (!clean.name) return;
+    const now = new Date().toISOString();
+    try {
+      await addDoc(collection(db, 'households', householdId, 'contacts'), {
+        ownerId: uid,
+        householdId,
+        name: clean.name,
+        role: clean.role,
+        phone: clean.phone,
+        email: clean.email,
+        notes: clean.notes,
+        createdAt: now,
+        updatedAt: now,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `households/${householdId}/contacts`);
+    }
+  },
+
+  async updateContact(
+    householdId: string,
+    contactId: string,
+    draft: ContactDraft
+  ): Promise<void> {
+    const clean = normalizeContactDraft(draft);
+    if (!clean.name) return;
+    try {
+      await updateDoc(doc(db, 'households', householdId, 'contacts', contactId), {
+        name: clean.name,
+        role: clean.role,
+        phone: clean.phone,
+        email: clean.email,
+        notes: clean.notes,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      handleFirestoreError(
+        err,
+        OperationType.UPDATE,
+        `households/${householdId}/contacts/${contactId}`
+      );
+    }
+  },
+
+  async deleteContact(householdId: string, contactId: string): Promise<void> {
+    try {
+      await deleteDoc(doc(db, 'households', householdId, 'contacts', contactId));
+    } catch (err) {
+      handleFirestoreError(
+        err,
+        OperationType.DELETE,
+        `households/${householdId}/contacts/${contactId}`
+      );
     }
   },
 };

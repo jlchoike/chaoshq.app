@@ -1,4 +1,10 @@
-import type { HouseholdEvent, HouseholdTask, ReminderPreferences, TriageDiff } from './types';
+import type {
+  HouseholdContact,
+  HouseholdEvent,
+  HouseholdTask,
+  ReminderPreferences,
+  TriageDiff,
+} from './types';
 import { addDays, formatDateISO } from './utils/schedule';
 
 export function buildSampleData(ownerId = 'preview'): {
@@ -6,6 +12,7 @@ export function buildSampleData(ownerId = 'preview'): {
   tasks: HouseholdTask[];
   triageDiffs: TriageDiff[];
   reminderPrefs: ReminderPreferences;
+  contacts: HouseholdContact[];
 } {
   const today = formatDateISO(new Date());
   const tomorrow = addDays(today, 1);
@@ -142,7 +149,46 @@ export function buildSampleData(ownerId = 'preview'): {
     updatedAt: nowIso,
   };
 
-  return { events, tasks, triageDiffs, reminderPrefs };
+  const contacts: HouseholdContact[] = [
+    {
+      id: 'sample-c-grandma',
+      ownerId,
+      householdId: ownerId,
+      name: 'Grandma Linda',
+      role: 'family',
+      phone: '(555) 234-5678',
+      email: '',
+      notes: 'Happy to help with Thursday pickups',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: 'sample-c-sitter',
+      ownerId,
+      householdId: ownerId,
+      name: 'Maya',
+      role: 'sitter',
+      phone: '(555) 876-5432',
+      email: '',
+      notes: 'Friday evening sitter',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: 'sample-c-coach',
+      ownerId,
+      householdId: ownerId,
+      name: 'Coach Sam',
+      role: 'coach',
+      phone: '',
+      email: 'coach.sam@example.com',
+      notes: 'Soccer practice Field 2',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+
+  return { events, tasks, triageDiffs, reminderPrefs, contacts };
 }
 
 export type DemoShareScenarioId = 'carpool' | 'sports' | 'sitter';
