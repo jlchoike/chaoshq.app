@@ -168,7 +168,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
             Nothing hits your family calendar until you tap Add or Update.
           </Text>
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', maxWidth: '100%' }}>
           {!isWide && countsByStatus.pending > 0 && (
             <Pressable
               style={styles.secondaryBtn}
@@ -185,7 +185,11 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
             </Pressable>
           )}
           {!workspaceAuthorized ? (
-            <GoogleAuthorizeButton onPress={onAuthorizeWorkspace} disabled={workspaceBusy} />
+            <GoogleAuthorizeButton
+              onPress={onAuthorizeWorkspace}
+              disabled={workspaceBusy}
+              label={width < 520 ? 'Connect Google' : 'Connect Google Calendar & Tasks'}
+            />
           ) : (
             <>
               <Pressable style={styles.darkBtn} onPress={onPullGoogleCalendar} disabled={workspaceBusy}>
@@ -673,31 +677,34 @@ const styles = StyleSheet.create({
   sageBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
+    height: 36,
     backgroundColor: COLORS.sage,
     paddingHorizontal: 12,
-    paddingVertical: 8,
     borderRadius: 8,
   },
   darkBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
+    height: 36,
     backgroundColor: COLORS.inkPrimary,
     paddingHorizontal: 12,
-    paddingVertical: 8,
     borderRadius: 8,
   },
   btnWhiteText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
   secondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
+    height: 36,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
     paddingHorizontal: 12,
-    paddingVertical: 8,
     borderRadius: 8,
   },
   secondaryBtnText: { color: COLORS.inkPrimary, fontSize: 13, fontWeight: '600' },
@@ -729,10 +736,11 @@ const styles = StyleSheet.create({
   bulkApproveBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
+    height: 36,
     backgroundColor: COLORS.sage,
     paddingHorizontal: 12,
-    paddingVertical: 8,
     borderRadius: 8,
   },
 });

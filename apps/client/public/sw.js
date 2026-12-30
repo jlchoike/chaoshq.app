@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chaoshq-shell-v9';
+const CACHE_NAME = 'chaoshq-shell-v10';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

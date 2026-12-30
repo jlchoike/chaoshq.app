@@ -886,10 +886,11 @@ const styles = StyleSheet.create({
   primaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
+    height: 36,
     backgroundColor: COLORS.primary,
     paddingHorizontal: 14,
-    paddingVertical: 9,
     borderRadius: RADII.control,
   },
   primaryBtnText: {
@@ -901,12 +902,13 @@ const styles = StyleSheet.create({
   secondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
+    height: 36,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
     paddingHorizontal: 13,
-    paddingVertical: 9,
     borderRadius: RADII.control,
   },
   secondaryBtnText: {

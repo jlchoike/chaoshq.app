@@ -697,7 +697,7 @@ function AuthenticatedApp() {
               return (
                 <Pressable
                   key={item.id}
-                  style={[styles.mobileNavBtn, item.id === 'reminders' && { flex: 1.25 }]}
+                  style={styles.mobileNavBtn}
                   onPress={() => setActiveTab(item.id)}
                 >
                   <View style={{ position: 'relative' }}>
@@ -791,26 +791,26 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderSubtle,
     flexShrink: 0,
   },
-  navPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 9999 },
+  navPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 34, paddingHorizontal: 12, borderRadius: 9999 },
   navPillActive: { backgroundColor: COLORS.surface },
   navPillText: { fontSize: 13, fontWeight: '600', color: COLORS.inkSecondary },
   navPillTextActive: { color: COLORS.primary, fontWeight: '700' },
   badge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9999, backgroundColor: COLORS.triage, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
-  compactIconBtn: { paddingHorizontal: 8, paddingVertical: 7 },
-  compactAuthBtn: { paddingHorizontal: 10, paddingVertical: 7 },
-  installHeaderBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.sageBg, borderWidth: 1, borderColor: COLORS.sageBorder, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
+  compactIconBtn: { width: 34, height: 34, paddingHorizontal: 0, paddingVertical: 0, justifyContent: 'center' },
+  compactAuthBtn: { height: 34, paddingHorizontal: 10, paddingVertical: 0, justifyContent: 'center' },
+  installHeaderBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, height: 34, backgroundColor: COLORS.sageBg, borderWidth: 1, borderColor: COLORS.sageBorder, paddingHorizontal: 10, borderRadius: 10 },
   installHeaderBtnText: { color: COLORS.sage, fontSize: 12, fontWeight: '700' },
-  quickStartHeaderBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.surfaceLow, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
+  quickStartHeaderBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, height: 34, backgroundColor: COLORS.surfaceLow, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 10, borderRadius: 10 },
   quickStartHeaderBtnText: { color: COLORS.primary, fontSize: 12, fontWeight: '700' },
-  guideBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
+  guideBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, height: 34, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 10, borderRadius: 10 },
   guideBtnText: { color: COLORS.inkSecondary, fontSize: 12, fontWeight: '600' },
-  primaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.primary, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 10 },
+  primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 34, backgroundColor: COLORS.primary, paddingHorizontal: 13, borderRadius: 10 },
   primaryBtnText: { color: COLORS.onPrimary, fontSize: 13, fontWeight: '700' },
-  secondaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 10 },
+  secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 34, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 11, borderRadius: 10 },
   secondaryBtnText: { color: COLORS.inkPrimary, fontSize: 13, fontWeight: '600' },
-  triageBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.triage, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  triageBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 34, backgroundColor: COLORS.triage, paddingHorizontal: 12, borderRadius: 10 },
   mainContainer: { width: '100%', maxWidth: 1152, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 20, paddingBottom: 36, gap: 16 },
   previewBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.surfaceLow, borderWidth: 1, borderColor: COLORS.borderStrong, borderRadius: 16, padding: 12 },
   previewText: { fontSize: 13, color: COLORS.inkPrimary, lineHeight: 18 },
@@ -818,9 +818,9 @@ const styles = StyleSheet.create({
   discoverPillText: { fontSize: 11.5, fontWeight: '700', color: COLORS.primary },
   alertBanner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: COLORS.triageBg, borderWidth: 1, borderColor: COLORS.triageBorder, borderRadius: 16, padding: 14 },
   alertText: { flex: 1, minWidth: 220, fontSize: 13, color: '#7C2D12' },
-  mobileNav: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.97)', borderTopWidth: 1, borderTopColor: COLORS.borderSubtle, paddingTop: 6, paddingBottom: 10, paddingHorizontal: 8 },
-  mobileNavBtn: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 2 },
-  mobileNavLabel: { fontSize: 10.5, letterSpacing: -0.15, color: COLORS.inkMuted, fontWeight: '600', textAlign: 'center' },
+  mobileNav: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.97)', borderTopWidth: 1, borderTopColor: COLORS.borderSubtle, paddingTop: 6, paddingBottom: 10, paddingHorizontal: 4 },
+  mobileNavBtn: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 1 },
+  mobileNavLabel: { fontSize: 10, letterSpacing: -0.2, color: COLORS.inkMuted, fontWeight: '600', textAlign: 'center' },
   mobileNavLabelActive: { color: COLORS.primary, fontWeight: '700' },
   mobileBadge: { position: 'absolute', top: -4, right: -10, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 999, backgroundColor: COLORS.triage, alignItems: 'center', justifyContent: 'center' },
   mobileBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },

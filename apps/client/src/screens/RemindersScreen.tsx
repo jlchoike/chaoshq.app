@@ -247,15 +247,15 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
               </View>
             </View>
 
-            <View style={styles.twoCol}>
+            <View style={[styles.twoCol, { alignItems: 'flex-end' }]}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.fieldLabel}>Morning Summary</Text>
                 <DateTimeInput mode="time" value={morningDigestTime} onChange={setMorningDigestTime} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.fieldLabel}>Heads-Up Before Leaving (mins)</Text>
+                <Text style={styles.fieldLabel}>Heads-Up (mins)</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { height: 38 }]}
                   value={leadMinutes}
                   onChangeText={setLeadMinutes}
                   keyboardType="numeric"

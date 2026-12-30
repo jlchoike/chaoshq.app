@@ -148,7 +148,7 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
     >
       <BrandAccentBar height={3} />
       <View style={styles.headerRow}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 210 }}>
           <BrandLogo variant="appIcon" size="sm" />
           <View style={{ flex: 1 }}>
             <Text style={styles.kicker}>
@@ -163,7 +163,7 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
             </Text>
           </View>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           {onStartTour && (
             <Pressable style={styles.tourPillBtn} onPress={onStartTour}>
               <Ionicons name="compass-outline" size={13} color={COLORS.primary} />
@@ -171,7 +171,7 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
             </Pressable>
           )}
           <Pressable
-            style={styles.dismissBtn}
+            style={asModal ? styles.dismissIconBtn : styles.dismissBtn}
             onPress={onDismiss}
             accessibilityLabel={asModal ? 'Close Quick Start guide' : 'Hide Quick Start guide'}
           >
@@ -189,7 +189,7 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
         <View style={styles.sectionHeaderRow}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
             <Ionicons name="sparkles-outline" size={14} color={COLORS.primary} />
-            <Text style={styles.sectionTitle}>TOP 3 PLAYBOOKS TO START WITH</Text>
+            <Text style={styles.sectionTitle}>TOP 3 PLAYBOOKS</Text>
           </View>
           <Pressable onPress={onOpenPlaybooks} style={styles.browseAllBtn}>
             <Text style={styles.browseAllText}>All Playbooks →</Text>
@@ -347,12 +347,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(11,28,48,0.48)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 28,
   },
   modalScroll: {
     width: '100%',
     maxWidth: 760,
-    maxHeight: '92%',
+    maxHeight: '86%',
   },
   modalScrollContent: {
     flexGrow: 1,
@@ -378,9 +379,10 @@ const styles = StyleSheet.create({
   },
   headerRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
   },
   kicker: {
     fontFamily: FONTS.display,
@@ -400,12 +402,13 @@ const styles = StyleSheet.create({
   tourPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 4,
+    height: 32,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
     borderRadius: RADII.full,
   },
   tourPillText: {
@@ -418,8 +421,18 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
+    height: 32,
     paddingHorizontal: 11,
-    paddingVertical: 5,
+    borderRadius: RADII.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dismissIconBtn: {
+    width: 32,
+    height: 32,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
     borderRadius: RADII.full,
     alignItems: 'center',
     justifyContent: 'center',
@@ -435,6 +448,7 @@ const styles = StyleSheet.create({
   },
   sectionHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
@@ -628,7 +642,8 @@ const styles = StyleSheet.create({
   },
   tile: {
     flexGrow: 1,
-    flexBasis: 205,
+    flexBasis: '46%',
+    minWidth: 240,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
