@@ -33,6 +33,7 @@ import {
 } from '../utils/schedule';
 import { preparePhotoForUpload } from '../utils/imageUpload';
 import { shareOrCopyText } from '../utils/pwa';
+import { DateTimeInput } from '../components/DateTimeInput';
 
 interface BoardScreenProps {
   mode: Extract<NavTab, 'day' | 'week' | 'month'>;
@@ -93,7 +94,10 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
 
   const [showAddSheet, setShowAddSheet] = useState(false);
   const [showEventModal, setShowEventModal] = useState(false);
+  const [showMoreEventFields, setShowMoreEventFields] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
+  const [quickTaskText, setQuickTaskText] = useState('');
+  const [showTaskOverflow, setShowTaskOverflow] = useState(false);
   const [chipModalEvent, setChipModalEvent] = useState<HouseholdEvent | null>(null);
   const scanInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -447,26 +451,47 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
             <View style={styles.cardHeaderRow}>
               <View>
                 <Text style={styles.cardTitle}>Don't Forget</Text>
-                <Text style={styles.cardSubtitle}>Prep & reminders for today</Text>
+                <Text style={styles.cardSubtitle}>Prep &amp; reminders for today</Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                <Pressable
+                  style={styles.iconBtn}
+                  onPress={openNewTask}
+                  accessibilityLabel="Add detailed reminder with time"
+                >
+                  <Ionicons name="options-outline" size={16} color={COLORS.inkSecondary} />
+                </Pressable>
                 {tasks.length > 0 && (
                   <Pressable
-                    style={[styles.secondaryBtn, { borderColor: COLORS.triageBorder }]}
-                    onPress={onClearAllTasks}
+                    style={styles.iconBtn}
+                    onPress={() => setShowTaskOverflow((v) => !v)}
+                    accessibilityLabel="More reminder actions"
                   >
-                    <Ionicons name="trash-outline" size={14} color={COLORS.triage} />
-                    <Text style={[styles.secondaryBtnText, { color: COLORS.triage }]}>
-                      Clear All ({tasks.length})
-                    </Text>
+                    <Ionicons name="ellipsis-horizontal" size={16} color={COLORS.inkSecondary} />
                   </Pressable>
                 )}
-                <Pressable style={styles.secondaryBtn} onPress={openNewTask}>
-                  <Ionicons name="add" size={15} color={COLORS.inkPrimary} />
-                  <Text style={styles.secondaryBtnText}>Add</Text>
-                </Pressable>
               </View>
             </View>
+
+            {showTaskOverflow && tasks.length > 0 && (
+              <View style={styles.overflowMenuBar}>
+                <Text style={{ fontSize: 12, color: COLORS.inkSecondary, flex: 1 }}>
+                  Manage all {tasks.length} {tasks.length === 1 ? 'reminder' : 'reminders'}
+                </Text>
+                <Pressable
+                  style={[styles.secondaryBtn, { borderColor: COLORS.triageBorder, paddingVertical: 5, paddingHorizontal: 10 }]}
+                  onPress={() => {
+                    setShowTaskOverflow(false);
+                    void onClearAllTasks();
+                  }}
+                >
+                  <Ionicons name="trash-outline" size={13} color={COLORS.triage} />
+                  <Text style={[styles.secondaryBtnText, { color: COLORS.triage, fontSize: 12 }]}>
+                    Clear All ({tasks.length})
+                  </Text>
+                </Pressable>
+              </View>
+            )}
 
             {dayTasks.length === 0 ? (
               <Text style={styles.mutedText}>Nothing on today's Don't Forget list.</Text>
@@ -514,6 +539,52 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 );
               })
             )}
+
+            <View style={styles.quickTaskRow}>
+              <TextInput
+                style={styles.quickTaskInput}
+                value={quickTaskText}
+                onChangeText={setQuickTaskText}
+                placeholder="Add a quick reminder..."
+                maxLength={160}
+                returnKeyType="done"
+                onSubmitEditing={async () => {
+                  const text = quickTaskText.trim();
+                  if (!text) return;
+                  setQuickTaskText('');
+                  await onCreateTask({
+                    title: text,
+                    dueDate: selectedDate,
+                    dueTime: '',
+                    eventId: '',
+                    relativeOffsetMinutes: null,
+                    completed: false,
+                    assignee: '',
+                  });
+                }}
+              />
+              <Pressable
+                style={[styles.quickTaskBtn, !quickTaskText.trim() && { opacity: 0.45 }]}
+                disabled={!quickTaskText.trim()}
+                onPress={async () => {
+                  const text = quickTaskText.trim();
+                  if (!text) return;
+                  setQuickTaskText('');
+                  await onCreateTask({
+                    title: text,
+                    dueDate: selectedDate,
+                    dueTime: '',
+                    eventId: '',
+                    relativeOffsetMinutes: null,
+                    completed: false,
+                    assignee: '',
+                  });
+                }}
+                accessibilityLabel="Save quick reminder"
+              >
+                <Ionicons name="add" size={16} color="#FFFFFF" />
+              </Pressable>
+            </View>
           </View>
         </View>
       )}
@@ -647,15 +718,15 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 maxLength={140}
               />
               <Text style={styles.fieldLabel}>Date</Text>
-              <TextInput style={styles.input} value={evDate} onChangeText={setEvDate} />
+              <DateTimeInput mode="date" value={evDate} onChange={setEvDate} showDateShortcuts />
               <View style={styles.twoCol}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>Starts</Text>
-                  <TextInput style={styles.input} value={evStart} onChangeText={setEvStart} />
+                  <DateTimeInput mode="time" value={evStart} onChange={setEvStart} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>Ends</Text>
-                  <TextInput style={styles.input} value={evEnd} onChangeText={setEvEnd} />
+                  <DateTimeInput mode="time" value={evEnd} onChange={setEvEnd} />
                 </View>
               </View>
               <Text style={styles.fieldLabel}>Where</Text>
@@ -666,42 +737,62 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 placeholder="Field 4, Elementary Gym..."
                 maxLength={200}
               />
-              <Text style={styles.fieldLabel}>Category</Text>
-              <View style={styles.pillPicker}>
-                {CATEGORIES.map((c) => (
-                  <Pressable
-                    key={c}
-                    style={[styles.pickerPill, evCategory === c && styles.pickerPillActive]}
-                    onPress={() => setEvCategory(c)}
-                  >
-                    <Text style={[styles.pickerPillText, evCategory === c && styles.pickerPillTextActive]}>
-                      {c}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Text style={styles.fieldLabel}>Who can see details?</Text>
-              <View style={styles.pillPicker}>
-                {(['family_shared', 'private_busy'] as Visibility[]).map((v) => (
-                  <Pressable
-                    key={v}
-                    style={[styles.pickerPill, evVisibility === v && styles.pickerPillActive]}
-                    onPress={() => setEvVisibility(v)}
-                  >
-                    <Text style={[styles.pickerPillText, evVisibility === v && styles.pickerPillTextActive]}>
-                      {v === 'family_shared' ? 'Everyone in Family' : 'Busy (details hidden)'}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Text style={styles.fieldLabel}>Notes</Text>
-              <TextInput
-                style={[styles.input, { minHeight: 60 }]}
-                value={evNotes}
-                onChangeText={setEvNotes}
-                multiline
-                maxLength={600}
-              />
+
+              <Pressable
+                style={styles.moreOptionsToggle}
+                onPress={() => setShowMoreEventFields((v) => !v)}
+              >
+                <Text style={styles.moreOptionsText}>
+                  {showMoreEventFields ? 'Hide extra options' : 'More options (Category, Privacy, Notes)'}
+                </Text>
+                <Ionicons
+                  name={showMoreEventFields ? 'chevron-up' : 'chevron-down'}
+                  size={15}
+                  color={COLORS.primary}
+                />
+              </Pressable>
+
+              {showMoreEventFields && (
+                <>
+                  <Text style={styles.fieldLabel}>Category</Text>
+                  <View style={styles.pillPicker}>
+                    {CATEGORIES.map((c) => (
+                      <Pressable
+                        key={c}
+                        style={[styles.pickerPill, evCategory === c && styles.pickerPillActive]}
+                        onPress={() => setEvCategory(c)}
+                      >
+                        <Text style={[styles.pickerPillText, evCategory === c && styles.pickerPillTextActive]}>
+                          {c}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Text style={styles.fieldLabel}>Who can see details?</Text>
+                  <View style={styles.pillPicker}>
+                    {(['family_shared', 'private_busy'] as Visibility[]).map((v) => (
+                      <Pressable
+                        key={v}
+                        style={[styles.pickerPill, evVisibility === v && styles.pickerPillActive]}
+                        onPress={() => setEvVisibility(v)}
+                      >
+                        <Text style={[styles.pickerPillText, evVisibility === v && styles.pickerPillTextActive]}>
+                          {v === 'family_shared' ? 'Everyone in Family' : 'Busy (details hidden)'}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Text style={styles.fieldLabel}>Notes</Text>
+                  <TextInput
+                    style={[styles.input, { minHeight: 60 }]}
+                    value={evNotes}
+                    onChangeText={setEvNotes}
+                    multiline
+                    maxLength={600}
+                  />
+                </>
+              )}
+
               <View style={styles.modalFooter}>
                 <Pressable style={styles.secondaryBtn} onPress={() => setShowEventModal(false)}>
                   <Text style={styles.secondaryBtnText}>Cancel</Text>
@@ -736,11 +827,11 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
             <View style={styles.twoCol}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.fieldLabel}>Date</Text>
-                <TextInput style={styles.input} value={tDueDate} onChangeText={setTDueDate} />
+                <DateTimeInput mode="date" value={tDueDate} onChange={setTDueDate} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.fieldLabel}>Time</Text>
-                <TextInput style={styles.input} value={tDueTime} onChangeText={setTDueTime} />
+                <DateTimeInput mode="time" value={tDueTime} onChange={setTDueTime} />
               </View>
             </View>
             {dayEvents.length > 0 && (
@@ -805,7 +896,39 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
               </Pressable>
             </View>
             <Text style={styles.cardSubtitle}>For {chipModalEvent?.title}</Text>
-            <Text style={[styles.fieldLabel, { marginTop: 10 }]}>What kind of help?</Text>
+
+            <Text style={[styles.fieldLabel, { marginTop: 10 }]}>1-tap quick spots</Text>
+            <View style={styles.pillPicker}>
+              {(
+                [
+                  { type: 'driver', label: 'Driver' },
+                  { type: 'pickup', label: 'Pickup' },
+                  { type: 'snack', label: 'Snacks' },
+                  { type: 'bring', label: 'Bring Gear' },
+                ] as { type: ChipType; label: string }[]
+              ).map((preset) => (
+                <Pressable
+                  key={preset.label}
+                  style={styles.quickRolePreset}
+                  onPress={async () => {
+                    if (!chipModalEvent) return;
+                    const ev = chipModalEvent;
+                    setChipModalEvent(null);
+                    await onAddChip(ev, {
+                      type: preset.type,
+                      label: preset.label,
+                      assignee: '',
+                      claimed: false,
+                    });
+                  }}
+                >
+                  <Ionicons name="add" size={13} color={COLORS.primary} />
+                  <Text style={styles.quickRolePresetText}>{preset.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Text style={[styles.fieldLabel, { marginTop: 10 }]}>Or customize</Text>
             <View style={styles.pillPicker}>
               {CHIP_TYPES.map((ct) => (
                 <Pressable
@@ -1226,4 +1349,76 @@ const styles = StyleSheet.create({
   },
   addOptionTitle: { fontSize: 14, fontWeight: '700', color: COLORS.inkPrimary },
   addOptionSub: { fontSize: 12, color: COLORS.inkSecondary, marginTop: 1 },
+  overflowMenuBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.triageBg,
+    borderWidth: 1,
+    borderColor: COLORS.triageBorder,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  quickTaskRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderSubtle,
+  },
+  quickTaskInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.canvas,
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: COLORS.inkPrimary,
+  },
+  quickTaskBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: COLORS.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moreOptionsToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  moreOptionsText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  quickRolePreset: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.surfaceLow,
+  },
+  quickRolePresetText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
 });

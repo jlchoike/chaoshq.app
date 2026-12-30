@@ -88,6 +88,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
   const [mergeTargets, setMergeTargets] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftEdits, setDraftEdits] = useState<Record<string, Partial<TriageDiff>>>({});
+  const [showIntakePanel, setShowIntakePanel] = useState(false);
 
   const filteredDiffs = diffs.filter((d) => d.status === statusFilter);
   const countsByStatus: Record<TriageStatus, number> = {
@@ -156,46 +157,55 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
     }));
   };
 
+  const intakeVisible = isWide || showIntakePanel || countsByStatus.pending === 0;
+
   return (
     <View style={styles.container}>
-      <View>
-        <Text style={styles.pageTitle}>Inbox</Text>
-        <Text style={styles.pageSubtitle}>
-          Texts, flyers, notes, and calendar updates land here first — nothing hits the family calendar until you say yes.
-        </Text>
-      </View>
-
-      <View style={styles.card}>
-        <View style={[styles.cardHeaderRow, { flexWrap: 'wrap', gap: 10, marginBottom: 0 }]}>
-          <View style={{ flex: 1, minWidth: 220 }}>
-            <Text style={styles.cardTitle}>Google Calendar & Tasks</Text>
-            <Text style={styles.pageSubtitle}>
-              Pull upcoming Google Calendar plans into your Inbox or bring in open Google Tasks.
-            </Text>
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-            {!workspaceAuthorized ? (
-              <GoogleAuthorizeButton onPress={onAuthorizeWorkspace} disabled={workspaceBusy} />
-            ) : (
-              <>
-                <Pressable style={styles.darkBtn} onPress={onPullGoogleCalendar} disabled={workspaceBusy}>
-                  <Ionicons name="sync-outline" size={15} color="#FFFFFF" />
-                  <Text style={styles.btnWhiteText}>
-                    {workspaceBusy ? 'Checking...' : 'Pull Calendar to Inbox'}
-                  </Text>
-                </Pressable>
-                <Pressable style={styles.secondaryBtn} onPress={onPullGoogleTasks} disabled={workspaceBusy}>
-                  <Ionicons name="checkbox-outline" size={15} color={COLORS.inkPrimary} />
-                  <Text style={styles.secondaryBtnText}>Bring in Google Tasks</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
+      <View style={[styles.cardHeaderRow, { flexWrap: 'wrap', gap: 10, marginBottom: 0 }]}>
+        <View style={{ flex: 1, minWidth: 200 }}>
+          <Text style={styles.pageTitle}>Inbox</Text>
+          <Text style={styles.pageSubtitle}>
+            Nothing hits your family calendar until you tap Add or Update.
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          {!isWide && countsByStatus.pending > 0 && (
+            <Pressable
+              style={styles.secondaryBtn}
+              onPress={() => setShowIntakePanel((v) => !v)}
+            >
+              <Ionicons
+                name={showIntakePanel ? 'chevron-up' : 'add-circle-outline'}
+                size={15}
+                color={COLORS.primary}
+              />
+              <Text style={[styles.secondaryBtnText, { color: COLORS.primary }]}>
+                {showIntakePanel ? 'Hide Input' : 'Paste or Scan'}
+              </Text>
+            </Pressable>
+          )}
+          {!workspaceAuthorized ? (
+            <GoogleAuthorizeButton onPress={onAuthorizeWorkspace} disabled={workspaceBusy} />
+          ) : (
+            <>
+              <Pressable style={styles.darkBtn} onPress={onPullGoogleCalendar} disabled={workspaceBusy}>
+                <Ionicons name="sync-outline" size={15} color="#FFFFFF" />
+                <Text style={styles.btnWhiteText}>
+                  {workspaceBusy ? 'Checking...' : 'Sync Calendar'}
+                </Text>
+              </Pressable>
+              <Pressable style={styles.secondaryBtn} onPress={onPullGoogleTasks} disabled={workspaceBusy}>
+                <Ionicons name="checkbox-outline" size={15} color={COLORS.inkPrimary} />
+                <Text style={styles.secondaryBtnText}>Google Tasks</Text>
+              </Pressable>
+            </>
+          )}
         </View>
       </View>
 
       <View style={[styles.grid, isWide && styles.gridWide]}>
-        {/* Add to Inbox */}
+        {/* Add to Inbox (auto-collapsed on mobile when waiting items need review) */}
+        {intakeVisible && (
         <View style={[styles.card, isWide && { flex: 1 }]}>
           <View style={styles.cardHeaderRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -305,6 +315,7 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
             </Text>
           </Pressable>
         </View>
+        )}
 
         {/* Inbox Queue */}
         <View style={[{ gap: 12 }, isWide && { flex: 1.45 }]}>

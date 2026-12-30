@@ -7,6 +7,7 @@ import type { HouseholdEvent, NavTab, ReminderPreferences, TriageDiff } from '..
 import { formatDateISO, formatTime12h, isWithinQuietHours } from '../utils/schedule';
 import type { InstallMode } from '../services/pwaInstall';
 import { FamilySharingPanel } from '../components/FamilySharingPanel';
+import { DateTimeInput } from '../components/DateTimeInput';
 
 interface RemindersScreenProps {
   prefs: ReminderPreferences;
@@ -20,7 +21,15 @@ interface RemindersScreenProps {
   onDeepLink: (mode: NavTab, dateISO: string) => void;
 }
 
-const TIMEZONES = ['America/Detroit', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'];
+const BASE_TIMEZONES = ['America/Detroit', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'];
+
+function getDetectedTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Detroit';
+  } catch {
+    return 'America/Detroit';
+  }
+}
 
 export const RemindersScreen: React.FC<RemindersScreenProps> = ({
   prefs,
@@ -35,8 +44,14 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
 }) => {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  const detectedTz = useMemo(() => getDetectedTimezone(), []);
+  const timezoneOptions = useMemo(
+    () => (BASE_TIMEZONES.includes(detectedTz) ? BASE_TIMEZONES : [detectedTz, ...BASE_TIMEZONES]),
+    [detectedTz]
+  );
 
-  const [timezone, setTimezone] = useState(prefs.timezone);
+  const [sectionTab, setSectionTab] = useState<'alerts' | 'sharing'>('alerts');
+  const [timezone, setTimezone] = useState(prefs.timezone || detectedTz);
   const [quietStart, setQuietStart] = useState(prefs.quietStart);
   const [quietEnd, setQuietEnd] = useState(prefs.quietEnd);
   const [morningDigestTime, setMorningDigestTime] = useState(prefs.morningDigestTime);
@@ -46,14 +61,14 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setTimezone(prefs.timezone);
+    setTimezone(prefs.timezone || detectedTz);
     setQuietStart(prefs.quietStart);
     setQuietEnd(prefs.quietEnd);
     setMorningDigestTime(prefs.morningDigestTime);
     setLeadMinutes(String(prefs.leadMinutes));
     setLogisticsNudges(prefs.logisticsNudges);
     setTriageSummaryEnabled(prefs.triageSummaryEnabled);
-  }, [prefs]);
+  }, [prefs, detectedTz]);
 
   const nowHHMM = useMemo(() => {
     const now = new Date();
@@ -119,115 +134,159 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
         <View style={{ flex: 1, minWidth: 220 }}>
           <Text style={styles.pageTitle}>Heads-Up</Text>
           <Text style={styles.pageSubtitle}>
-            Helpful nudges for open pickup or snack spots and waiting Inbox items — never during Do Not Disturb.
+            Manage alert timing, Do Not Disturb, family sharing, and Magic Links.
           </Text>
         </View>
         <View style={[styles.quietBadge, quietActive && styles.quietBadgeActive]}>
           <Ionicons name="moon-outline" size={14} color={quietActive ? COLORS.slate : COLORS.sage} />
           <Text style={[styles.quietBadgeText, quietActive && { color: COLORS.slate }]}>
-            {quietActive ? 'Do Not Disturb is on' : `Do Not Disturb ${quietStart}–${quietEnd}`}
+            {quietActive ? 'Do Not Disturb is on' : `Quiet ${formatTime12h(quietStart)}–${formatTime12h(quietEnd)}`}
           </Text>
         </View>
       </View>
 
-      <View style={[styles.layout, isWide && styles.layoutWide]}>
-        <View style={[styles.card, isWide && { flex: 1.3 }]}>
-          <Text style={styles.cardTitle}>Do Not Disturb & Timing</Text>
-
-          <Text style={styles.fieldLabel}>Time Zone</Text>
-          <View style={styles.pillRow}>
-            {TIMEZONES.map((tz) => (
-              <Pressable
-                key={tz}
-                style={[styles.pill, timezone === tz && styles.pillActive]}
-                onPress={() => setTimezone(tz)}
-              >
-                <Text style={[styles.pillText, timezone === tz && styles.pillTextActive]}>{tz}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <View style={styles.twoCol}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>Do Not Disturb Starts</Text>
-              <TextInput style={styles.input} value={quietStart} onChangeText={setQuietStart} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>Do Not Disturb Ends</Text>
-              <TextInput style={styles.input} value={quietEnd} onChangeText={setQuietEnd} />
-            </View>
-          </View>
-
-          <View style={styles.twoCol}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>Morning Summary</Text>
-              <TextInput style={styles.input} value={morningDigestTime} onChangeText={setMorningDigestTime} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>Heads-Up Before Leaving (mins)</Text>
-              <TextInput
-                style={styles.input}
-                value={leadMinutes}
-                onChangeText={setLeadMinutes}
-                keyboardType="numeric"
-              />
-            </View>
-          </View>
-
-          <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Remind me when pickup, driving, or snacks still need someone</Text>
-            <Switch value={logisticsNudges} onValueChange={setLogisticsNudges} />
-          </View>
-
-          <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Bundle waiting Inbox items into my morning summary</Text>
-            <Switch value={triageSummaryEnabled} onValueChange={setTriageSummaryEnabled} />
-          </View>
-
-          <Pressable style={styles.primaryBtn} onPress={handleSave} disabled={saving}>
-            <Ionicons name="save-outline" size={15} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>{saving ? 'Saving...' : 'Save Settings'}</Text>
-          </Pressable>
-        </View>
-
-        <View style={[styles.card, isWide && { flex: 1 }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 }}>
-            <Ionicons name="notifications-outline" size={17} color={COLORS.inkPrimary} />
-            <Text style={styles.cardTitle}>Coming Up ({pendingNudges.length})</Text>
-          </View>
-
-          {pendingNudges.length === 0 ? (
-            <View style={{ alignItems: 'center', paddingVertical: 20, gap: 4 }}>
-              <Ionicons name="shield-checkmark-outline" size={24} color={COLORS.sage} />
-              <Text style={{ fontSize: 14, fontWeight: '700', color: COLORS.inkPrimary }}>All covered</Text>
-              <Text style={styles.pageSubtitle}>Nothing needs your attention right now.</Text>
-            </View>
-          ) : (
-            pendingNudges.map((n) => (
-              <Pressable
-                key={n.id}
-                style={styles.nudgeRow}
-                onPress={() => onDeepLink(n.targetMode, n.targetDate)}
-              >
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <Text style={styles.nudgeTitle}>{n.title}</Text>
-                  <View style={styles.kindTag}>
-                    <Text style={styles.kindTagText}>{n.kind}</Text>
-                  </View>
-                </View>
-                <Text style={styles.nudgeDetail}>{n.detail}</Text>
-              </Pressable>
-            ))
-          )}
-        </View>
+      <View style={styles.subTabBar} accessibilityRole="tablist">
+        <Pressable
+          style={[styles.subTabBtn, sectionTab === 'alerts' && styles.subTabBtnActive]}
+          onPress={() => setSectionTab('alerts')}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: sectionTab === 'alerts' }}
+        >
+          <Ionicons
+            name="notifications-outline"
+            size={15}
+            color={sectionTab === 'alerts' ? COLORS.primary : COLORS.inkSecondary}
+          />
+          <Text style={[styles.subTabText, sectionTab === 'alerts' && styles.subTabTextActive]}>
+            Alerts &amp; Timing ({pendingNudges.length})
+          </Text>
+        </Pressable>
+        <Pressable
+          style={[styles.subTabBtn, sectionTab === 'sharing' && styles.subTabBtnActive]}
+          onPress={() => setSectionTab('sharing')}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: sectionTab === 'sharing' }}
+        >
+          <Ionicons
+            name="people-outline"
+            size={15}
+            color={sectionTab === 'sharing' ? COLORS.primary : COLORS.inkSecondary}
+          />
+          <Text style={[styles.subTabText, sectionTab === 'sharing' && styles.subTabTextActive]}>
+            Family &amp; Sharing
+          </Text>
+        </Pressable>
       </View>
 
-      <FamilySharingPanel
-        user={user}
-        installMode={installMode}
-        onOpenInstallGuide={onOpenInstallGuide}
-        onToast={onToast}
-      />
+      {sectionTab === 'alerts' ? (
+        <View style={[styles.layout, isWide && styles.layoutWide]}>
+          <View style={[styles.card, isWide && { flex: 1 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 }}>
+              <Ionicons name="notifications-outline" size={17} color={COLORS.inkPrimary} />
+              <Text style={styles.cardTitle}>Coming Up ({pendingNudges.length})</Text>
+            </View>
+
+            {pendingNudges.length === 0 ? (
+              <View style={{ alignItems: 'center', paddingVertical: 20, gap: 4 }}>
+                <Ionicons name="shield-checkmark-outline" size={24} color={COLORS.sage} />
+                <Text style={{ fontSize: 14, fontWeight: '700', color: COLORS.inkPrimary }}>All covered</Text>
+                <Text style={styles.pageSubtitle}>Nothing needs your attention right now.</Text>
+              </View>
+            ) : (
+              pendingNudges.map((n) => (
+                <Pressable
+                  key={n.id}
+                  style={styles.nudgeRow}
+                  onPress={() => onDeepLink(n.targetMode, n.targetDate)}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <Text style={styles.nudgeTitle}>{n.title}</Text>
+                    <View style={styles.kindTag}>
+                      <Text style={styles.kindTagText}>{n.kind}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.nudgeDetail}>{n.detail}</Text>
+                </Pressable>
+              ))
+            )}
+          </View>
+
+          <View style={[styles.card, isWide && { flex: 1.3 }]}>
+            <Text style={styles.cardTitle}>Do Not Disturb &amp; Timing</Text>
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, marginBottom: 5 }}>
+              <Text style={[styles.fieldLabel, { marginTop: 0, marginBottom: 0 }]}>Time Zone</Text>
+              {timezone !== detectedTz && (
+                <Pressable onPress={() => setTimezone(detectedTz)}>
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: COLORS.primary }}>
+                    Use my device ({detectedTz})
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+            <View style={styles.pillRow}>
+              {timezoneOptions.map((tz) => (
+                <Pressable
+                  key={tz}
+                  style={[styles.pill, timezone === tz && styles.pillActive]}
+                  onPress={() => setTimezone(tz)}
+                >
+                  <Text style={[styles.pillText, timezone === tz && styles.pillTextActive]}>{tz}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>Do Not Disturb Starts</Text>
+                <DateTimeInput mode="time" value={quietStart} onChange={setQuietStart} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>Do Not Disturb Ends</Text>
+                <DateTimeInput mode="time" value={quietEnd} onChange={setQuietEnd} />
+              </View>
+            </View>
+
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>Morning Summary</Text>
+                <DateTimeInput mode="time" value={morningDigestTime} onChange={setMorningDigestTime} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>Heads-Up Before Leaving (mins)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={leadMinutes}
+                  onChangeText={setLeadMinutes}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={styles.switchLabel}>Remind me when pickup, driving, or snacks still need someone</Text>
+              <Switch value={logisticsNudges} onValueChange={setLogisticsNudges} />
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={styles.switchLabel}>Bundle waiting Inbox items into my morning summary</Text>
+              <Switch value={triageSummaryEnabled} onValueChange={setTriageSummaryEnabled} />
+            </View>
+
+            <Pressable style={styles.primaryBtn} onPress={handleSave} disabled={saving}>
+              <Ionicons name="save-outline" size={15} color="#FFFFFF" />
+              <Text style={styles.primaryBtnText}>{saving ? 'Saving...' : 'Save Settings'}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <FamilySharingPanel
+          user={user}
+          installMode={installMode}
+          onOpenInstallGuide={onOpenInstallGuide}
+          onToast={onToast}
+        />
+      )}
     </View>
   );
 };
@@ -305,4 +364,37 @@ const styles = StyleSheet.create({
   nudgeDetail: { fontSize: 12, color: COLORS.inkSecondary, marginTop: 3 },
   kindTag: { backgroundColor: COLORS.subtle, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
   kindTagText: { fontSize: 11, fontWeight: '600', color: COLORS.inkSecondary },
+  subTabBar: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.subtle,
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 16,
+    gap: 4,
+    alignSelf: 'flex-start',
+  },
+  subTabBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 9,
+  },
+  subTabBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000000',
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+  },
+  subTabText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  subTabTextActive: {
+    color: COLORS.inkPrimary,
+    fontWeight: '700',
+  },
 });

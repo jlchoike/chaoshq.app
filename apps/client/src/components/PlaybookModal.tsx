@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { User } from 'firebase/auth';
 import { COLORS, FONTS, RADII } from '../theme';
 import { BrandAccentBar } from './BrandLogo';
+import { DateTimeInput } from './DateTimeInput';
 import {
   generatePlaybookPlan,
   getFeaturedPlaybooks,
@@ -961,13 +962,12 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
 
               <View style={styles.twoCol}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Start date (YYYY-MM-DD)</Text>
-                  <TextInput
-                    style={styles.input}
+                  <Text style={styles.label}>Start date</Text>
+                  <DateTimeInput
+                    mode="date"
                     value={startDate}
-                    onChangeText={setStartDate}
-                    placeholder="2027-01-04"
-                    maxLength={10}
+                    onChange={setStartDate}
+                    showDateShortcuts
                   />
                 </View>
                 {selected.usesWeeks && (
@@ -990,24 +990,20 @@ export const PlaybookModal: React.FC<PlaybookModalProps> = ({
                     <Text style={styles.label}>
                       {selected.id === 'school_carpool' ? 'Drop-off time' : 'Saturday game time'}
                     </Text>
-                    <TextInput
-                      style={styles.input}
+                    <DateTimeInput
+                      mode="time"
                       value={morningTime}
-                      onChangeText={setMorningTime}
-                      placeholder="07:45"
-                      maxLength={5}
+                      onChange={setMorningTime}
                     />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.label}>
                       {selected.id === 'school_carpool' ? 'Pick-up time' : 'Practice time'}
                     </Text>
-                    <TextInput
-                      style={styles.input}
+                    <DateTimeInput
+                      mode="time"
                       value={afternoonTime}
-                      onChangeText={setAfternoonTime}
-                      placeholder="15:15"
-                      maxLength={5}
+                      onChange={setAfternoonTime}
                     />
                   </View>
                 </View>
