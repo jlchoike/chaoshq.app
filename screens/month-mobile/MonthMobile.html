@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChaosHQ — Month (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col pb-24">
+
+    <!-- Shared Mobile Top Bar -->
+    <header class="bg-light-surface border-b border-light-outline-variant sticky top-0 z-20 px-gutter-md h-14 flex items-center justify-between gap-gutter-sm">
+      <div class="relative h-8 w-32 overflow-hidden">
+        <img src="../../uploads/image-239e1e.png" alt="ChaosHQ" class="h-44 w-56 max-w-none absolute -left-4 top-1/2 -translate-y-1/2">
+      </div>
+      <button
+        data-component-id="button-primary"
+        data-component-type="button"
+        data-component-variant="primary"
+        type="button"
+        class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container transition-colors duration-state-change"
+      >
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">login</span>
+        <span data-design-text-token="label-md">Sign in</span>
+      </button>
+    </header>
+
+    <!-- Mobile Month Content -->
+    <main class="flex-1 px-gutter-md py-gutter-md flex flex-col gap-gutter-md">
+
+      <section class="flex items-center justify-between gap-gutter-sm">
+        <div>
+          <h1 data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-light-on-surface">December 2026</h1>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">38 plans · 2 unclaimed pickups</p>
+        </div>
+        <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-md shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+          <span data-design-text-token="label-md">Add Plan</span>
+        </button>
+      </section>
+
+      <!-- Compact Month Calendar Card -->
+      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-sm flex flex-col gap-gutter-xs">
+        <div class="grid grid-cols-7 text-center py-gutter-xs">
+          <span class="font-label text-label-sm text-light-on-surface-variant">S</span>
+          <span class="font-label text-label-sm text-light-on-surface-variant">M</span>
+          <span class="font-label text-label-sm text-light-on-surface-variant">T</span>
+          <span class="font-label text-label-sm text-light-on-surface-variant">W</span>
+          <span class="font-label text-label-sm text-light-on-surface-variant">T</span>
+          <span class="font-label text-label-sm text-light-on-surface-variant">F</span>
+          <span class="font-label text-label-sm text-light-on-surface-variant">S</span>
+        </div>
+
+        <div class="grid grid-cols-7 gap-y-gutter-xs text-center font-mono text-mono-sm tabular-nums">
+          <span class="py-gutter-xs text-light-on-surface-variant">29</span>
+          <span class="py-gutter-xs text-light-on-surface-variant">30</span>
+          <span class="py-gutter-xs text-light-on-surface">1</span>
+          <span class="py-gutter-xs text-light-on-surface">2</span>
+          <span class="py-gutter-xs text-light-on-surface">3</span>
+          <span class="py-gutter-xs text-light-on-surface">4</span>
+          <span class="py-gutter-xs text-light-on-surface">5</span>
+
+          <span class="py-gutter-xs text-light-on-surface">6</span>
+          <span class="py-gutter-xs text-light-on-surface">7</span>
+          <span class="py-gutter-xs text-light-on-surface">8</span>
+          <span class="py-gutter-xs text-light-on-surface">9</span>
+          <span class="py-gutter-xs text-light-on-surface">10</span>
+          <span class="py-gutter-xs text-light-on-surface">11</span>
+          <span class="py-gutter-xs text-light-on-surface">12</span>
+
+          <span class="py-gutter-xs text-light-on-surface">13</span>
+          <span class="py-gutter-xs text-light-on-surface">14</span>
+          <span class="py-gutter-xs text-light-on-surface">15</span>
+          <span class="py-gutter-xs text-light-on-surface">16</span>
+          <span class="py-gutter-xs text-light-on-surface">17</span>
+          <span class="py-gutter-xs text-light-on-surface">18</span>
+          <span class="py-gutter-xs text-light-on-surface">19</span>
+
+          <span class="py-gutter-xs text-light-on-surface">20</span>
+          <span class="py-gutter-xs text-light-on-surface">21</span>
+          <span class="py-gutter-xs text-light-on-surface">22</span>
+          <span class="py-gutter-xs text-light-on-surface">23</span>
+          <span class="py-gutter-xs text-light-on-surface">24</span>
+          <span class="py-gutter-xs text-light-on-surface">25</span>
+          <span class="py-gutter-xs text-light-on-surface">26</span>
+
+          <span class="py-gutter-xs text-light-on-surface">27</span>
+          <span class="py-gutter-xs rounded bg-warning-container text-on-warning-container">28</span>
+          <span class="py-gutter-xs rounded bg-light-primary text-light-on-primary">29</span>
+          <span class="py-gutter-xs text-light-on-surface">30</span>
+          <span class="py-gutter-xs text-light-on-surface">31</span>
+          <span class="py-gutter-xs text-light-on-surface-variant">1</span>
+          <span class="py-gutter-xs text-light-on-surface-variant">2</span>
+        </div>
+      </section>
+
+      <!-- Selected Day Agenda -->
+      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+        <header class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Tue, Dec 29</h2>
+            <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-sm">Today</span>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">4 plans</span>
+        </header>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="p-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+            <div>
+              <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">8:00 AM</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">School Drop-off</p>
+            </div>
+            <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Jamie</span>
+          </div>
+
+          <div class="p-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+            <div>
+              <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">3:15 PM</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">After-School Pickup</p>
+            </div>
+            <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Grandma</span>
+          </div>
+
+          <div class="p-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+            <div>
+              <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">5:30 PM</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">U10 Soccer Practice</p>
+            </div>
+            <button
+              type="button"
+              onclick="this.className='px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm'; this.innerHTML='<span data-design-text-token=&quot;label-sm&quot;>You</span>';"
+              class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm"
+            >
+              <span class="material-symbols-outlined text-body-sm" aria-hidden="true">person_add</span>
+              <span data-design-text-token="label-sm">Claim 6:45</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Shared 5-Tab Mobile Bottom Bar (More active for Month) -->
+    <nav aria-label="Mobile navigation" class="fixed bottom-0 inset-x-0 z-20 bg-light-surface border-t border-light-outline-variant px-gutter-sm py-gutter-xs">
+      <div class="grid grid-cols-5 gap-gutter-xs">
+        <a href="#today" class="flex flex-col items-center justify-center py-gutter-xs rounded text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">today</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Today</span>
+        </a>
+        <a href="#week" class="flex flex-col items-center justify-center py-gutter-xs rounded text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">date_range</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Week</span>
+        </a>
+        <a href="#inbox" class="flex flex-col items-center justify-center py-gutter-xs rounded text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">inbox</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Inbox (3)</span>
+        </a>
+        <a href="#paper" class="flex flex-col items-center justify-center py-gutter-xs rounded text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">print</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Paper</span>
+        </a>
+        <a href="#more" aria-current="page" class="flex flex-col items-center justify-center py-gutter-xs rounded text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">calendar_month</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Month</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+</body>
+</html>

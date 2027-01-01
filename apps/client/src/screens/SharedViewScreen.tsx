@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Linking,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -15,7 +16,7 @@ import {
   type DemoShareScenarioId,
 } from '../sampleData';
 import { getSharedLinkGuide } from '../services/guideEngine';
-import { COLORS } from '../theme';
+import { COLORS, FONTS } from '../theme';
 import { BrandAccentBar, BrandLogo } from '../components/BrandLogo';
 import type { EventCategory, LogisticsChip, RiderStatus } from '../types';
 import { formatReadableDate, formatShortWeekday, formatTime12h } from '../utils/schedule';
@@ -408,186 +409,123 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
     }
   };
 
+  const [magicReply, setMagicReply] = useState<'accepted' | 'declined' | null>(null);
+  const [showFullSchedule, setShowFullSchedule] = useState(false);
+
+  const primaryEvent = data?.events[0] ?? null;
+  const primaryRideChip =
+    primaryEvent?.logisticsChips.find((c) => !c.claimed) ||
+    primaryEvent?.logisticsChips[0] ||
+    null;
+
+  const handleOpenInMaps = (location: string) => {
+    const q = encodeURIComponent(location.trim());
+    if (!q) return;
+    void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${q}`);
+  };
+
+  const handleMagicAccept = async () => {
+    if (!primaryEvent || busyChipId) return;
+    const helperName = guestName.trim() || 'Helper';
+    if (primaryRideChip && canClaim && !primaryRideChip.claimed) {
+      if (isDemoLink) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                events: prev.events.map((ev) =>
+                  ev.id === primaryEvent.id
+                    ? {
+                        ...ev,
+                        logisticsChips: ev.logisticsChips.map((c) =>
+                          c.id === primaryRideChip.id
+                            ? { ...c, claimed: true, assignee: helperName }
+                            : c
+                        ),
+                      }
+                    : ev
+                ),
+              }
+            : prev
+        );
+      } else {
+        setBusyChipId(primaryRideChip.id);
+        try {
+          const res = await fetch(
+            `/v1/share/${encodeURIComponent(token)}/chips/${encodeURIComponent(primaryRideChip.id)}/claim`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ guestName: helperName, unclaim: false }),
+            }
+          );
+          if (res.ok) {
+            const body = await res.json();
+            const updatedEvent = body.event as SharedEvent;
+            setData((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    events: prev.events.map((ev) =>
+                      ev.id === updatedEvent.id ? updatedEvent : ev
+                    ),
+                  }
+                : prev
+            );
+          }
+        } catch {
+          // Keep optimistic confirmation banner if offline
+        } finally {
+          setBusyChipId(null);
+        }
+      }
+    }
+    setMagicReply('accepted');
+    setBanner(`Confirmed! Thanks, ${helperName} — you're on "${primaryEvent.title}".`);
+  };
+
+  const handleMagicDecline = async () => {
+    if (!primaryEvent || busyChipId) return;
+    if (primaryRideChip && primaryRideChip.claimed && canClaim && !isDemoLink) {
+      setBusyChipId(primaryRideChip.id);
+      try {
+        await fetch(
+          `/v1/share/${encodeURIComponent(token)}/chips/${encodeURIComponent(primaryRideChip.id)}/claim`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              guestName: guestName.trim() || primaryRideChip.assignee || 'Helper',
+              unclaim: true,
+            }),
+          }
+        );
+      } catch {
+        // Ignore network errors on decline
+      } finally {
+        setBusyChipId(null);
+      }
+    }
+    setMagicReply('declined');
+    setBanner("No worries — we've marked this ride as still open for the family.");
+  };
+
+  const primaryWho =
+    primaryEvent?.participants?.join(', ') ||
+    primaryEvent?.riders?.filter((r) => r.riding).map((r) => r.name).join(', ') ||
+    data?.label ||
+    'Family';
+
   return (
     <SafeAreaView style={styles.shell}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <View style={styles.headerCard}>
-          <BrandAccentBar height={3} />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
-            <BrandLogo
-              variant="lockup"
-              size="sm"
-              suffix={isDemoLink ? ' · Interactive Preview' : ' · Shared Schedule'}
-              tagline={data?.label || 'Family & Caregiver View'}
-            />
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {isDemoLink && (
-                <Pressable
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 4,
-                    paddingHorizontal: 10,
-                    paddingVertical: 5,
-                    borderRadius: 999,
-                    backgroundColor: COLORS.primary,
-                  }}
-                  onPress={() => {
-                    if (typeof window !== 'undefined') window.location.href = '/';
-                  }}
-                >
-                  <Ionicons name="arrow-back" size={13} color="#FFFFFF" />
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>Back to App</Text>
-                </Pressable>
-              )}
-              <Pressable
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 4,
-                  paddingHorizontal: 9,
-                  paddingVertical: 5,
-                  borderRadius: 999,
-                  borderWidth: 1,
-                  borderColor: COLORS.borderStrong,
-                  backgroundColor: COLORS.surface,
-                }}
-                onPress={() => setShowSharedGuide((v) => !v)}
-              >
-                <Ionicons name="help-circle-outline" size={14} color={COLORS.inkSecondary} />
-                <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary }}>Guide</Text>
-              </Pressable>
-            </View>
+      <ScrollView contentContainerStyle={styles.magicContainer}>
+        {/* Zero Login, Zero Nav Chrome: Just Brand Mark + Scoped Badge */}
+        <View style={styles.magicTopBar}>
+          <BrandLogo variant="lockup" size="sm" />
+          <View style={styles.noLoginBadge}>
+            <Text style={styles.noLoginBadgeText}>No login needed</Text>
           </View>
-
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            <View style={styles.permPill}>
-              <Ionicons name="shield-checkmark-outline" size={14} color={COLORS.sage} />
-              <Text style={styles.permText}>
-                {canPropose
-                  ? 'Zero login · Claim runs, toggle riders & suggest swaps'
-                  : canClaim
-                  ? 'Zero login · Claim open spots & check routine'
-                  : 'View-only link'}
-              </Text>
-            </View>
-            {isDemoLink && (
-              <View style={[styles.permPill, { backgroundColor: COLORS.surfaceLow, borderColor: COLORS.borderStrong }]}>
-                <Ionicons name="eye-off-outline" size={14} color={COLORS.primary} />
-                <Text style={[styles.permText, { color: COLORS.primary }]}>
-                  {activeDemoScenario.hiddenPrivateCount} private family/work events hidden · {activeDemoScenario.audience}
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {isDemoLink && (
-            <View style={{ gap: 6, marginTop: 2 }}>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: COLORS.inkMuted, letterSpacing: 0.4 }}>
-                TRY A SAMPLE SHARED LINK SCENARIO:
-              </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {(['carpool', 'sports', 'sitter'] as DemoShareScenarioId[]).map((sid) => {
-                  const sc = demoScenarios[sid];
-                  const active = demoScenarioId === sid;
-                  return (
-                    <Pressable
-                      key={sid}
-                      onPress={() => {
-                        setDemoScenarioId(sid);
-                        setBanner(null);
-                      }}
-                      style={{
-                        paddingHorizontal: 11,
-                        paddingVertical: 6,
-                        borderRadius: 999,
-                        borderWidth: 1,
-                        borderColor: active ? COLORS.primary : COLORS.borderStrong,
-                        backgroundColor: active ? COLORS.primary : COLORS.surface,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          fontWeight: '700',
-                          color: active ? '#FFFFFF' : COLORS.inkPrimary,
-                        }}
-                      >
-                        {sc.tabLabel}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          )}
         </View>
-
-        {showSharedGuide && (() => {
-          const sharedGuide = getSharedLinkGuide(data?.permission || 'view_only', isDemoLink);
-          return (
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: COLORS.slateBg, borderColor: COLORS.slateBorder, gap: 6 },
-              ]}
-            >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                  <Ionicons name="compass-outline" size={16} color={COLORS.slate} />
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary }}>
-                    {sharedGuide.title}
-                  </Text>
-                </View>
-                <Pressable onPress={dismissSharedGuide}>
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.slate }}>Got it</Text>
-                </Pressable>
-              </View>
-              {sharedGuide.steps.map((s) => (
-                <Text key={s.bold} style={{ fontSize: 12, color: COLORS.inkSecondary, lineHeight: 18 }}>
-                  <Text style={{ fontWeight: '700', color: COLORS.inkPrimary }}>{s.bold}</Text>
-                  {s.detail}
-                </Text>
-              ))}
-            </View>
-          );
-        })()}
-
-        {data && !isDemoLink && (
-          <View style={[styles.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, backgroundColor: COLORS.sageBg, borderColor: COLORS.sageBorder }]}>
-            <View style={{ flex: 1, minWidth: 200 }}>
-              <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.inkPrimary }}>
-                {followed ? 'Added to your ChaosHQ board!' : 'Already use ChaosHQ?'}
-              </Text>
-              <Text style={{ fontSize: 12, color: COLORS.inkSecondary, marginTop: 2 }}>
-                {followed
-                  ? 'These runs now appear right alongside your own family calendar.'
-                  : 'Add this carpool to your own Today & Week board — your family calendar stays completely private.'}
-              </Text>
-            </View>
-            {followed ? (
-              <Pressable
-                style={{ backgroundColor: COLORS.sage, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 5 }}
-                onPress={() => {
-                  if (typeof window !== 'undefined') window.location.href = '/';
-                }}
-              >
-                <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>Open Today →</Text>
-              </Pressable>
-            ) : (
-              <Pressable
-                style={{ backgroundColor: COLORS.primary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 5 }}
-                onPress={handleAddToMyBoard}
-                disabled={following}
-              >
-                <Ionicons name="add-circle-outline" size={14} color="#FFFFFF" />
-                <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
-                  {following ? 'Adding...' : 'Add to My Board'}
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        )}
 
         {banner && (
           <View style={styles.banner}>
@@ -597,60 +535,122 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
 
         {loading ? (
           <View style={styles.card}>
-            <Text style={styles.muted}>Loading family schedule...</Text>
+            <Text style={styles.muted}>Loading ride request...</Text>
           </View>
         ) : error ? (
           <View style={styles.card}>
             <Text style={styles.title}>Link unavailable</Text>
             <Text style={styles.muted}>{error}</Text>
           </View>
-        ) : data ? (
+        ) : data && primaryEvent ? (
           <>
-            {(canClaim || canPropose) && (
-              <View style={styles.card}>
-                <Text style={styles.fieldLabel}>
-                  Your name (saved on this device so you only type it once)
+            {/* Single-Task Card: WHO, WHAT, WHEN, WHERE (Open in Maps) */}
+            <View style={styles.magicCard}>
+              <View
+                style={[
+                  styles.magicRequestBadge,
+                  magicReply === 'accepted' && { backgroundColor: COLORS.sageContainer },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.magicRequestBadgeText,
+                    magicReply === 'accepted' && { color: COLORS.onSageContainer },
+                  ]}
+                >
+                  {magicReply === 'accepted'
+                    ? 'Confirmed'
+                    : magicReply === 'declined'
+                    ? 'Still Open'
+                    : 'Ride Request'}
                 </Text>
-                <TextInput
-                  style={styles.input}
-                  value={guestName}
-                  onChangeText={handleGuestNameChange}
-                  placeholder="e.g., Sarah, Mike, Grandma, Coach Sam"
-                  maxLength={50}
-                />
-                {isDemoLink && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
-                    <Text style={{ fontSize: 11.5, color: COLORS.inkMuted, fontWeight: '600' }}>Quick try as:</Text>
-                    {activeDemoScenario.suggestedNames.map((name) => (
-                      <Pressable
-                        key={name}
-                        onPress={() => handleGuestNameChange(name)}
-                        style={{
-                          paddingHorizontal: 9,
-                          paddingVertical: 4,
-                          borderRadius: 999,
-                          borderWidth: 1,
-                          borderColor: guestName === name ? COLORS.primary : COLORS.borderStrong,
-                          backgroundColor: guestName === name ? COLORS.surfaceLow : COLORS.surface,
-                        }}
-                      >
-                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: guestName === name ? COLORS.primary : COLORS.inkPrimary }}>
-                          {name}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                )}
               </View>
+
+              <View style={styles.magicField}>
+                <Text style={styles.magicFieldLabel}>WHO</Text>
+                <Text style={styles.magicWhoValue}>{primaryWho}</Text>
+              </View>
+
+              <View style={styles.magicField}>
+                <Text style={styles.magicFieldLabel}>WHAT</Text>
+                <Text style={styles.magicWhatValue}>{primaryEvent.title}</Text>
+              </View>
+
+              <View style={styles.magicField}>
+                <Text style={styles.magicFieldLabel}>WHEN</Text>
+                <Text style={styles.magicWhenValue}>
+                  {formatShortWeekday(primaryEvent.date).weekday} •{' '}
+                  {formatTime12h(primaryEvent.startTime)} – {formatTime12h(primaryEvent.endTime)}
+                </Text>
+              </View>
+
+              {primaryEvent.location ? (
+                <View style={styles.magicWhereRow}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.magicFieldLabel}>WHERE</Text>
+                    <Text style={styles.magicWhereValue}>{primaryEvent.location}</Text>
+                  </View>
+                  <Pressable
+                    style={styles.mapsBtn}
+                    onPress={() => handleOpenInMaps(primaryEvent.location)}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="map-outline" size={16} color={COLORS.primary} />
+                    <Text style={styles.mapsBtnText}>Open in Maps</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {canClaim && (
+                <View style={{ paddingTop: 4 }}>
+                  <TextInput
+                    style={styles.input}
+                    value={guestName}
+                    onChangeText={handleGuestNameChange}
+                    placeholder="Your first name (optional, e.g. Grandma)"
+                    maxLength={50}
+                  />
+                </View>
+              )}
+            </View>
+
+            {/* Two Large One-Thumb Confirmation Buttons */}
+            <View style={styles.magicButtonsCol}>
+              <Pressable
+                style={[styles.magicAcceptBtn, busyChipId && { opacity: 0.65 }]}
+                onPress={() => void handleMagicAccept()}
+                disabled={Boolean(busyChipId)}
+                accessibilityRole="button"
+              >
+                <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
+                <Text style={styles.magicAcceptBtnText}>Got it — I&apos;m on it!</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.magicDeclineBtn, busyChipId && { opacity: 0.65 }]}
+                onPress={() => void handleMagicDecline()}
+                disabled={Boolean(busyChipId)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.magicDeclineBtnText}>Can&apos;t make this one</Text>
+              </Pressable>
+            </View>
+
+            {data.events.length > 1 && (
+              <Pressable
+                style={styles.moreEventsToggle}
+                onPress={() => setShowFullSchedule((v) => !v)}
+              >
+                <Text style={styles.moreEventsToggleText}>
+                  {showFullSchedule
+                    ? 'Hide other shared runs ▴'
+                    : `View ${data.events.length - 1} more shared ${data.events.length - 1 === 1 ? 'run' : 'runs'} ▾`}
+                </Text>
+              </Pressable>
             )}
 
-            {data.events.length === 0 ? (
-              <View style={styles.card}>
-                <Text style={styles.title}>No shared plans yet</Text>
-                <Text style={styles.muted}>Check back soon for upcoming family activities.</Text>
-              </View>
-            ) : (
-              data.events.map((ev) => {
+            {showFullSchedule && data.events.length > 1 && (
+              <View style={{ gap: 12 }}>
+              {data.events.slice(1).map((ev) => {
                 const accentColor = CATEGORY_COLOR[ev.category] || COLORS.amber;
                 const isMorning = Number(ev.startTime.split(':')[0] || '12') < 12;
                 const legLabel = getLegLabel(ev);
@@ -781,10 +781,11 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
                     )}
                   </View>
                 );
-              })
+              })}
+              </View>
             )}
 
-            {canPropose && (
+            {canPropose && showFullSchedule && (
               <View style={styles.card}>
                 <Text style={styles.title}>Quick Update or Suggest a Change</Text>
                 <Text style={styles.muted}>
@@ -827,6 +828,11 @@ export const SharedViewScreen: React.FC<SharedViewScreenProps> = ({ token }) => 
               </View>
             )}
           </>
+        ) : data ? (
+          <View style={styles.card}>
+            <Text style={styles.title}>No shared plans yet</Text>
+            <Text style={styles.muted}>Check back soon for upcoming family activities.</Text>
+          </View>
         ) : null}
 
         <Text style={styles.footerText}>Shared safely with ChaosHQ · chaoshq.app</Text>
@@ -965,4 +971,151 @@ const styles = StyleSheet.create({
   },
   primaryBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   footerText: { textAlign: 'center', fontSize: 12, color: COLORS.inkMuted, marginTop: 10 },
+  magicContainer: {
+    width: '100%',
+    maxWidth: 480,
+    minHeight: '100%',
+    alignSelf: 'center',
+    padding: 20,
+    gap: 20,
+    justifyContent: 'space-between',
+  },
+  magicTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  noLoginBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: COLORS.subtle,
+  },
+  noLoginBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.inkSecondary,
+  },
+  magicCard: {
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 20,
+    padding: 20,
+    gap: 16,
+  },
+  magicRequestBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: COLORS.amberBg,
+  },
+  magicRequestBadgeText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.amberInk,
+  },
+  magicField: {
+    gap: 2,
+  },
+  magicFieldLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.inkSecondary,
+    letterSpacing: 0.6,
+  },
+  magicWhoValue: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  magicWhatValue: {
+    fontFamily: FONTS.display,
+    fontSize: 24,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.3,
+  },
+  magicWhenValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  magicWhereRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderSubtle,
+  },
+  magicWhereValue: {
+    fontSize: 15,
+    color: COLORS.inkPrimary,
+    marginTop: 2,
+  },
+  mapsBtn: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: COLORS.subtle,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  mapsBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  magicButtonsCol: {
+    gap: 10,
+  },
+  magicAcceptBtn: {
+    width: '100%',
+    minHeight: 52,
+    borderRadius: 12,
+    backgroundColor: COLORS.sage,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+  },
+  magicAcceptBtnText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  magicDeclineBtn: {
+    width: '100%',
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  magicDeclineBtnText: {
+    color: COLORS.inkSecondary,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  moreEventsToggle: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moreEventsToggleText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
 });

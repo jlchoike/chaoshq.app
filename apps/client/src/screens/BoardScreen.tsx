@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../theme';
+import { COLORS, FONTS } from '../theme';
 import type {
   ChipType,
   EventCategory,
@@ -36,11 +36,14 @@ import {
   formatReadableDate,
   formatShortWeekday,
   formatTime12h,
+  getEventOwnerPillStatus,
+  getParticipantBadge,
   getWeekStart,
 } from '../utils/schedule';
 import { preparePhotoForUpload } from '../utils/imageUpload';
 import { shareOrCopyText } from '../utils/pwa';
 import { DateTimeInput } from '../components/DateTimeInput';
+import { QuickAssignSheet } from '../components/QuickAssignSheet';
 
 interface BoardScreenProps {
   mode: Extract<NavTab, 'day' | 'week' | 'month'>;
@@ -52,6 +55,10 @@ interface BoardScreenProps {
   contacts?: HouseholdContact[];
   householdMembers?: HouseholdMemberInfo[];
   currentUserName?: string;
+  pendingTriageCount?: number;
+  onJumpToTriage?: () => void;
+  onIngestRaw?: (rawInput: string, sourceType: TriageSourceType) => Promise<void>;
+  onCreateRideShareLink?: (event: HouseholdEvent) => Promise<string | null>;
   onOpenContacts?: (initialName?: string) => void;
   onQuickSaveContact?: (name: string) => Promise<void>;
   onCreateEvent: (draft: Omit<HouseholdEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
@@ -77,7 +84,6 @@ interface BoardScreenProps {
   onClearAllTasks: () => Promise<void>;
   onPushEventToCalendar: (event: HouseholdEvent) => void;
   onPushTaskToGoogleTasks: (task: HouseholdTask) => void;
-  onOpenPlaybooks: () => void;
   onScanPhoto?: (params: {
     imageBase64: string;
     mimeType: string;
@@ -109,6 +115,10 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   contacts = [],
   householdMembers = [],
   currentUserName = '',
+  pendingTriageCount = 0,
+  onJumpToTriage,
+  onIngestRaw,
+  onCreateRideShareLink,
   onOpenContacts,
   onQuickSaveContact,
   onCreateEvent,
@@ -124,15 +134,19 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
   onClearAllTasks,
   onPushEventToCalendar,
   onPushTaskToGoogleTasks,
-  onOpenPlaybooks,
   onScanPhoto,
   onToast,
 }) => {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  const isMobileOneThumb = width < 960;
   const todayISO = formatDateISO(new Date());
 
   const [showAddSheet, setShowAddSheet] = useState(false);
+  const [showMagicBar, setShowMagicBar] = useState(false);
+  const [magicBarText, setMagicBarText] = useState('');
+  const [magicBarBusy, setMagicBarBusy] = useState(false);
+  const [quickAssignEventId, setQuickAssignEventId] = useState<string | null>(null);
   const [showEventModal, setShowEventModal] = useState(false);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [eventMenuId, setEventMenuId] = useState<string | null>(null);
@@ -457,6 +471,225 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
     setChipModalEvent(null);
   };
 
+  const quickAssignEvent = useMemo(
+    () => (quickAssignEventId ? events.find((e) => e.id === quickAssignEventId) || null : null),
+    [events, quickAssignEventId]
+  );
+
+  const openGapsCount = useMemo(() => {
+    const scopeEvents =
+      mode === 'week'
+        ? events.filter((e) => weekDates.includes(e.date))
+        : dayEvents;
+    return scopeEvents.filter(
+      (ev) => getEventOwnerPillStatus(ev, events).kind !== 'claimed'
+    ).length;
+  }, [mode, events, weekDates, dayEvents]);
+
+  const ownerDisplayName = (currentUserName || '').trim().split(/\s+/)[0] || 'Me';
+
+  // Deterministic zero-AI claim: flips amber -> teal
+  const handleClaimEvent = async (ev: HouseholdEvent) => {
+    const openChips = ev.logisticsChips.filter((c) => !c.claimed);
+    for (const chip of openChips) {
+      await onToggleChip(ev, chip.id);
+    }
+    if (!ev.sharedToken && ev.planOwner !== ownerDisplayName) {
+      await onUpdateEventPeople(ev.id, ownerDisplayName, ev.participants || []);
+    }
+    onToast(`You've got "${ev.title}".`);
+  };
+
+  // Deterministic zero-AI release: flips teal -> amber (? Ride)
+  const handleReleaseEvent = async (ev: HouseholdEvent) => {
+    const claimedChips = ev.logisticsChips.filter((c) => c.claimed);
+    for (const chip of claimedChips) {
+      await onToggleChip(ev, chip.id);
+    }
+    if (!ev.sharedToken) {
+      if (ev.logisticsChips.length === 0) {
+        await onAddChip(ev, {
+          type: 'driver',
+          label: 'Ride needed',
+          assignee: '',
+          claimed: false,
+        });
+      }
+      if (ev.planOwner) {
+        await onUpdateEventPeople(ev.id, '', ev.participants || []);
+      }
+    }
+    onToast(`Marked "${ev.title}" as needing help.`);
+  };
+
+  // Deterministic zero-AI split into Drop-off / Pickup legs
+  const handleSplitInOut = async (ev: HouseholdEvent) => {
+    if (ev.sharedToken) return;
+    const hasDriver = ev.logisticsChips.some((c) => c.type === 'driver');
+    const hasPickup = ev.logisticsChips.some((c) => c.type === 'pickup');
+    if (!hasDriver) {
+      await onAddChip(ev, {
+        type: 'driver',
+        label: 'Drop-off (In)',
+        assignee: '',
+        claimed: false,
+      });
+    }
+    if (!hasPickup) {
+      await onAddChip(ev, {
+        type: 'pickup',
+        label: 'Pickup (Out)',
+        assignee: '',
+        claimed: false,
+      });
+    }
+  };
+
+  // Creates a /share/[token] Magic Link when available and opens native OS Share Sheet
+  const handleShareRideLink = async (ev: HouseholdEvent) => {
+    let shareUrl = '';
+    if (onCreateRideShareLink) {
+      const sharePath = await onCreateRideShareLink(ev);
+      if (sharePath) {
+        const origin =
+          Platform.OS === 'web' && typeof window !== 'undefined'
+            ? window.location.origin
+            : 'https://chaoshq.app';
+        shareUrl = `${origin}${sharePath}`;
+      }
+    }
+    if (shareUrl) {
+      const outcome = await shareOrCopyText({
+        title: `Ride help: ${ev.title}`,
+        text: `Can you cover ${ev.title} on ${formatReadableDate(ev.date)} at ${formatTime12h(ev.startTime)}? No login needed:\n${shareUrl}`,
+      });
+      onToast(
+        outcome === 'shared'
+          ? 'Shared ride link!'
+          : 'Copied ride link — paste into SMS or WhatsApp.'
+      );
+      return;
+    }
+    await handleShareEvent(ev);
+  };
+
+  // Deterministic zero-AI Quick Chip: Need Ride
+  const handleQuickNeedRide = async () => {
+    const scope =
+      mode === 'week'
+        ? events
+            .filter((e) => weekDates.includes(e.date))
+            .sort((a, b) =>
+              a.date !== b.date ? a.date.localeCompare(b.date) : a.startTime.localeCompare(b.startTime)
+            )
+        : dayEvents;
+    const candidate =
+      scope.find((ev) => !ev.sharedToken && getEventOwnerPillStatus(ev, events).kind === 'claimed') ||
+      scope.find((ev) => !ev.sharedToken);
+    if (!candidate) {
+      setShowMagicBar(true);
+      onToast('No event yet — add one in the Magic Bar.');
+      return;
+    }
+    await handleReleaseEvent(candidate);
+  };
+
+  // Deterministic zero-AI Quick Chip: I Can Drive
+  const handleQuickICanDrive = async () => {
+    const scope =
+      mode === 'week'
+        ? events
+            .filter((e) => weekDates.includes(e.date))
+            .sort((a, b) =>
+              a.date !== b.date ? a.date.localeCompare(b.date) : a.startTime.localeCompare(b.startTime)
+            )
+        : dayEvents;
+    const openEvent = scope.find(
+      (ev) => getEventOwnerPillStatus(ev, events).kind !== 'claimed'
+    );
+    if (!openEvent) {
+      onToast('All rides are covered — nothing open to claim.');
+      return;
+    }
+    await handleClaimEvent(openEvent);
+  };
+
+  // Magic Bar (+ Add) submits raw text to Triage Firewall (pending, never auto-mutates Calendar)
+  const handleSubmitMagicBar = async () => {
+    const trimmed = magicBarText.trim();
+    if (!trimmed || magicBarBusy) return;
+    if (!onIngestRaw) {
+      setShowMagicBar(false);
+      openNewEvent();
+      setEvTitle(trimmed.slice(0, 140));
+      return;
+    }
+    setMagicBarBusy(true);
+    try {
+      await onIngestRaw(trimmed, 'sms');
+      setMagicBarText('');
+      setShowMagicBar(false);
+    } finally {
+      setMagicBarBusy(false);
+    }
+  };
+
+  // Collapsed 3-element mobile event card matching OneThumbWeekMobile.html:
+  // 1) Time (tabular mono) + semibold Title
+  // 2) Tiny circular participant initial dot
+  // 3) Single >= 44px tappable owner/status pill (? Ride / Jamie / ! Conflict)
+  const renderOneThumbCard = (ev: HouseholdEvent) => {
+    const badge = getParticipantBadge(ev);
+    const pill = getEventOwnerPillStatus(ev, events);
+    const pillBg =
+      pill.kind === 'conflict'
+        ? COLORS.errorBg
+        : pill.kind === 'needs_ride'
+        ? COLORS.amberBg
+        : COLORS.sageContainer;
+    const pillFg =
+      pill.kind === 'conflict'
+        ? COLORS.onErrorContainer
+        : pill.kind === 'needs_ride'
+        ? COLORS.amberInk
+        : COLORS.onSageContainer;
+
+    return (
+      <View key={ev.id} style={styles.oneThumbCard}>
+        <Pressable
+          style={styles.oneThumbCardLeft}
+          onPress={() => setQuickAssignEventId(ev.id)}
+          accessibilityRole="button"
+          accessibilityLabel={`${ev.title} at ${formatTime12h(ev.startTime)}`}
+        >
+          <Text style={styles.oneThumbTime}>{formatTime12h(ev.startTime)}</Text>
+          <Text style={styles.oneThumbTitle} numberOfLines={1}>
+            {ev.title}
+          </Text>
+        </Pressable>
+
+        <View style={styles.oneThumbCardRight}>
+          <View
+            style={[styles.participantDot, { backgroundColor: badge.color }]}
+            accessibilityLabel={badge.name}
+          >
+            <Text style={styles.participantDotText}>{badge.initial}</Text>
+          </View>
+          <Pressable
+            style={[styles.ownerStatusPill, { backgroundColor: pillBg }]}
+            onPress={() => setQuickAssignEventId(ev.id)}
+            accessibilityRole="button"
+            accessibilityLabel={`${ev.title} status ${pill.label}. Tap to quick assign.`}
+          >
+            <Text style={[styles.ownerStatusPillText, { color: pillFg }]} numberOfLines={1}>
+              {pill.label}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  };
+
   const headerTitle =
     mode === 'day'
       ? formatReadableDate(selectedDate)
@@ -469,7 +702,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
         ).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, isMobileOneThumb && (mode === 'day' || mode === 'week') && { paddingBottom: 88 }]}>
       <View style={styles.headerRow}>
         <View style={{ flex: 1, minWidth: 200 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
@@ -501,11 +734,37 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
               </View>
             )}
           </View>
-          <Text style={styles.pageSubtitle}>
-            {mode === 'day'
-              ? `${dayEvents.length} ${dayEvents.length === 1 ? 'plan' : 'plans'} · ${dayTasks.filter((t) => !t.completed).length} to remember`
-              : 'Family calendar · America/Detroit'}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+            <View
+              style={[
+                styles.readinessPill,
+                openGapsCount === 0 && { backgroundColor: COLORS.sageContainer },
+              ]}
+            >
+              <View
+                style={[
+                  styles.readinessDot,
+                  { backgroundColor: openGapsCount > 0 ? COLORS.amber : COLORS.sage },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.readinessPillText,
+                  openGapsCount === 0 && { color: COLORS.onSageContainer },
+                ]}
+              >
+                {openGapsCount === 0
+                  ? 'All covered'
+                  : `${openGapsCount} ${openGapsCount === 1 ? 'gap' : 'gaps'} left`}
+              </Text>
+            </View>
+            {pendingTriageCount > 0 && onJumpToTriage && (
+              <Pressable style={styles.triageJumpPill} onPress={onJumpToTriage}>
+                <Text style={styles.triageJumpText}>{pendingTriageCount} in Triage</Text>
+                <Ionicons name="arrow-forward" size={13} color={COLORS.primary} />
+              </Pressable>
+            )}
+          </View>
         </View>
 
         <View style={styles.actionRow}>
@@ -526,31 +785,29 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
             <Text style={styles.secondaryBtnText}>Share Day</Text>
           </Pressable>
 
-          <Pressable style={styles.primaryBtn} onPress={() => setShowAddSheet(true)}>
-            <Ionicons name="add" size={16} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>Add</Text>
-          </Pressable>
+          {!isMobileOneThumb && (
+            <Pressable style={styles.primaryBtn} onPress={() => setShowAddSheet(true)}>
+              <Ionicons name="add" size={16} color="#FFFFFF" />
+              <Text style={styles.primaryBtnText}>Add</Text>
+            </Pressable>
+          )}
         </View>
       </View>
 
       {mode === 'day' && (
         <View style={[styles.dayLayout, isWide && styles.dayLayoutWide]}>
-          <View style={{ flex: 1.5, gap: 12 }}>
+          <View style={{ flex: 1.5, gap: 10 }}>
             {dayEvents.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Ionicons name="calendar-outline" size={28} color={COLORS.inkMuted} />
                 <Text style={styles.emptyTitle}>Nothing planned yet</Text>
                 <Text style={styles.emptyBody}>
-                  Add a plan here, start from a Playbook, or drop flyers into your Inbox.
+                  Tap + Add to drop in a plan, or forward texts and flyers to your Inbox.
                 </Text>
                 <View style={styles.emptyActionsRow}>
-                  <Pressable style={styles.primaryBtn} onPress={openNewEvent}>
+                  <Pressable style={styles.primaryBtn} onPress={() => setShowMagicBar(true)}>
                     <Ionicons name="add" size={16} color="#FFFFFF" />
                     <Text style={styles.primaryBtnText}>Add a Plan</Text>
-                  </Pressable>
-                  <Pressable style={styles.secondaryBtn} onPress={onOpenPlaybooks}>
-                    <Ionicons name="flash-outline" size={15} color={COLORS.primary} />
-                    <Text style={styles.secondaryBtnText}>Playbooks</Text>
                   </Pressable>
                   {nextPlanDate && (
                     <Pressable
@@ -565,6 +822,8 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                   )}
                 </View>
               </View>
+            ) : isMobileOneThumb ? (
+              dayEvents.map((ev) => renderOneThumbCard(ev))
             ) : (
               dayEvents.map((ev) => {
                 const menuOpen = eventMenuId === ev.id;
@@ -914,6 +1173,44 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
       )}
 
       {mode === 'week' && (
+        isMobileOneThumb ? (
+          <View style={{ gap: 18 }}>
+            {weekDates.map((iso) => {
+              const { weekday, dayNum, monthShort } = formatShortWeekday(iso);
+              const colEvents = events
+                .filter((e) => e.date === iso)
+                .sort((a, b) => a.startTime.localeCompare(b.startTime));
+              if (colEvents.length === 0 && iso !== todayISO && iso !== selectedDate) {
+                return null;
+              }
+              return (
+                <View key={iso} style={{ gap: 8 }}>
+                  <Pressable
+                    style={styles.oneThumbDayHeader}
+                    onPress={() => {
+                      onSelectDate(iso);
+                      onSwitchMode('day');
+                    }}
+                  >
+                    <Text style={styles.oneThumbDayHeading}>
+                      {weekday}, {monthShort} {dayNum}
+                    </Text>
+                    {iso === todayISO && (
+                      <View style={styles.todayChip}>
+                        <Text style={styles.todayChipText}>Today</Text>
+                      </View>
+                    )}
+                  </Pressable>
+                  {colEvents.length === 0 ? (
+                    <Text style={styles.mutedSmall}>No plans yet</Text>
+                  ) : (
+                    colEvents.map((ev) => renderOneThumbCard(ev))
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        ) : (
         <View style={styles.weekGrid}>
           {weekDates.map((iso) => {
             const { weekday, dayNum, monthShort } = formatShortWeekday(iso);
@@ -963,6 +1260,7 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
             );
           })}
         </View>
+        )
       )}
 
       {mode === 'month' && (
@@ -1723,15 +2021,15 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
                 style={styles.addOptionRow}
                 onPress={() => {
                   setShowAddSheet(false);
-                  onOpenPlaybooks();
+                  setShowMagicBar(true);
                 }}
               >
                 <View style={[styles.addOptionIcon, { backgroundColor: COLORS.triageBg }]}>
                   <Ionicons name="sparkles-outline" size={18} color={COLORS.triage} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.addOptionTitle}>Start a Playbook</Text>
-                  <Text style={styles.addOptionSub}>Carpool, Sports Season, Sitter Night &amp; more</Text>
+                  <Text style={styles.addOptionTitle}>Quick Add (Magic Bar)</Text>
+                  <Text style={styles.addOptionSub}>Type or paste a text — lands in Triage for 1-tap Approve</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color={COLORS.inkMuted} />
               </Pressable>
@@ -1779,6 +2077,123 @@ export const BoardScreen: React.FC<BoardScreenProps> = ({
           </Pressable>
         </Pressable>
       </Modal>
+
+      {/* One-Thumb Magic Bar (+ Add) Modal: Single input -> Triage Firewall (pending) */}
+      <Modal
+        visible={showMagicBar}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowMagicBar(false)}
+      >
+        <Pressable style={styles.magicBackdrop} onPress={() => setShowMagicBar(false)}>
+          <Pressable style={styles.magicSheet} onPress={() => {}}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View>
+                <Text style={styles.modalTitle}>Magic Bar</Text>
+                <Text style={{ fontSize: 12, color: COLORS.inkSecondary }}>
+                  Lands in Triage for 1-tap Approve — never auto-changes your calendar.
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setShowMagicBar(false)}
+                style={styles.magicCloseBtn}
+                accessibilityLabel="Close Magic Bar"
+              >
+                <Ionicons name="close" size={20} color={COLORS.inkSecondary} />
+              </Pressable>
+            </View>
+            <TextInput
+              style={styles.magicInput}
+              value={magicBarText}
+              onChangeText={setMagicBarText}
+              placeholder='e.g. "Ellie soccer Tue 5:30pm at Oak Ridge Field 2"'
+              multiline
+              maxLength={800}
+              autoFocus
+            />
+            <Pressable
+              style={[
+                styles.magicSubmitBtn,
+                (!magicBarText.trim() || magicBarBusy) && { opacity: 0.55 },
+              ]}
+              onPress={handleSubmitMagicBar}
+              disabled={!magicBarText.trim() || magicBarBusy}
+            >
+              <Ionicons name="sparkles" size={16} color="#FFFFFF" />
+              <Text style={styles.magicSubmitText}>
+                {magicBarBusy ? 'Sending to Triage...' : 'Send to Triage'}
+              </Text>
+            </Pressable>
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 16 }}>
+              <Pressable
+                style={styles.magicSecondaryLink}
+                onPress={() => {
+                  setShowMagicBar(false);
+                  openNewEvent();
+                }}
+              >
+                <Text style={styles.magicSecondaryLinkText}>Manual form</Text>
+              </Pressable>
+              {Platform.OS === 'web' && onScanPhoto && (
+                <Pressable
+                  style={styles.magicSecondaryLink}
+                  onPress={() => {
+                    setShowMagicBar(false);
+                    scanInputRef.current?.click();
+                  }}
+                >
+                  <Text style={styles.magicSecondaryLinkText}>Scan photo</Text>
+                </Pressable>
+              )}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Quick Assign Bottom Sheet (tapping any owner/status pill) */}
+      <QuickAssignSheet
+        event={quickAssignEvent}
+        allEvents={events}
+        currentUserName={currentUserName}
+        onClose={() => setQuickAssignEventId(null)}
+        onClaimEvent={handleClaimEvent}
+        onReleaseEvent={handleReleaseEvent}
+        onToggleChip={onToggleChip}
+        onSplitInOut={handleSplitInOut}
+        onShareRideLink={handleShareRideLink}
+        onOpenFullEdit={openEditEvent}
+      />
+
+      {/* Sticky Bottom Bar: Deterministic Quick Chips (zero AI) + Magic Bar (+ Add) */}
+      {isMobileOneThumb && (mode === 'day' || mode === 'week') && (
+        <View style={styles.oneThumbStickyBar} nativeID="one-thumb-sticky-bar">
+          <View style={styles.oneThumbQuickChips}>
+            <Pressable
+              style={[styles.quickChipBtn, { backgroundColor: COLORS.amberBg }]}
+              onPress={() => void handleQuickNeedRide()}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.quickChipText, { color: COLORS.amberInk }]}>Need Ride</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.quickChipBtn, { backgroundColor: COLORS.sageContainer }]}
+              onPress={() => void handleQuickICanDrive()}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.quickChipText, { color: COLORS.onSageContainer }]}>I Can Drive</Text>
+            </Pressable>
+          </View>
+          <Pressable
+            style={styles.magicAddBtn}
+            onPress={() => setShowMagicBar(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Add plan with Magic Bar"
+          >
+            <Ionicons name="add" size={20} color="#FFFFFF" />
+            <Text style={styles.magicAddBtnText}>Add</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 };
@@ -2200,5 +2615,229 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: COLORS.primary,
+  },
+  // One-Thumb Mobile Card (3 elements matching OneThumbWeekMobile.html)
+  readinessPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: COLORS.amberBg,
+  },
+  readinessDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  readinessPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.amberInk,
+  },
+  triageJumpPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: COLORS.subtle,
+  },
+  triageJumpText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  oneThumbDayHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  oneThumbDayHeading: {
+    fontFamily: FONTS.display,
+    fontSize: 20,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.3,
+  },
+  todayChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  todayChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  oneThumbCard: {
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  oneThumbCardLeft: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  oneThumbTime: {
+    fontFamily: FONTS.mono,
+    fontSize: 12,
+    color: COLORS.inkSecondary,
+  },
+  oneThumbTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  oneThumbCardRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
+  participantDot: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  participantDotText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  ownerStatusPill: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ownerStatusPillText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  // Sticky One-Thumb Bottom Bar (Need Ride, I Can Drive, + Add)
+  oneThumbStickyBar: {
+    marginTop: 12,
+    backgroundColor: COLORS.surfaceLow,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  oneThumbQuickChips: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  quickChipBtn: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickChipText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  magicAddBtn: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: COLORS.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    flexShrink: 0,
+  },
+  magicAddBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  magicBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 28, 48, 0.35)',
+    justifyContent: 'flex-end',
+  },
+  magicSheet: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 2,
+    borderTopColor: COLORS.borderSubtle,
+    padding: 16,
+    gap: 12,
+  },
+  magicCloseBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.surfaceLow,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  magicInput: {
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.canvas,
+    borderRadius: 12,
+    padding: 12,
+    minHeight: 84,
+    fontSize: 15,
+    color: COLORS.inkPrimary,
+    textAlignVertical: 'top',
+  },
+  magicSubmitBtn: {
+    width: '100%',
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: COLORS.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  magicSubmitText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  magicSecondaryLink: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  magicSecondaryLinkText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
   },
 });

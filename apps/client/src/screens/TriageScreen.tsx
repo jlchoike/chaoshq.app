@@ -49,17 +49,17 @@ const SOURCES: { id: TriageSourceType; label: string }[] = [
 ];
 
 const SOURCE_DISPLAY: Record<TriageSourceType, string> = {
-  sms: 'From text',
-  flyer: 'From photo',
-  ics: 'From calendar',
-  paper_snapshot: 'From fridge sheet',
+  sms: 'Parsed from SMS',
+  flyer: 'Parsed from Photo',
+  ics: 'Parsed from Calendar',
+  paper_snapshot: 'Parsed from Fridge Sheet',
 };
 
 const STATUS_TABS: { id: TriageStatus; label: string }[] = [
-  { id: 'pending', label: 'Waiting' },
-  { id: 'approved', label: 'Added' },
+  { id: 'pending', label: 'Pending' },
+  { id: 'approved', label: 'Approved' },
   { id: 'merged', label: 'Updated' },
-  { id: 'dismissed', label: 'Skipped' },
+  { id: 'dismissed', label: 'Dismissed' },
 ];
 
 export const TriageScreen: React.FC<TriageScreenProps> = ({
@@ -87,8 +87,13 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
   const [statusFilter, setStatusFilter] = useState<TriageStatus>('pending');
   const [mergeTargets, setMergeTargets] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [draftEdits, setDraftEdits] = useState<Record<string, Partial<TriageDiff>>>({});
   const [showIntakePanel, setShowIntakePanel] = useState(false);
+
+  const toggleExpanded = (diffId: string) => {
+    setExpandedIds((prev) => ({ ...prev, [diffId]: !prev[diffId] }));
+  };
 
   const filteredDiffs = diffs.filter((d) => d.status === statusFilter);
   const countsByStatus: Record<TriageStatus, number> = {
@@ -163,9 +168,16 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
     <View style={styles.container}>
       <View style={[styles.cardHeaderRow, { flexWrap: 'wrap', gap: 10, marginBottom: 0 }]}>
         <View style={{ flex: 1, minWidth: 200 }}>
-          <Text style={styles.pageTitle}>Inbox</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={styles.pageTitle}>Triage</Text>
+            {countsByStatus.pending > 0 && (
+              <View style={styles.pendingCountPill}>
+                <Text style={styles.pendingCountText}>{countsByStatus.pending} pending</Text>
+              </View>
+            )}
+          </View>
           <Text style={styles.pageSubtitle}>
-            Nothing hits your family calendar until you tap Add or Update.
+            Nothing hits your week until you tap Approve.
           </Text>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', maxWidth: '100%' }}>
@@ -373,6 +385,10 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
               const selectedTargetId = mergeTargets[diff.id] ?? diff.targetEventId ?? '';
               const targetEvent = events.find((e) => e.id === selectedTargetId);
               const isEditing = editingId === diff.id;
+              const isExpanded = Boolean(expandedIds[diff.id]);
+              const whoLabel =
+                diff.proposedCategory.charAt(0).toUpperCase() + diff.proposedCategory.slice(1);
+              const whoInitial = (diff.proposedTitle.trim()[0] || whoLabel[0] || 'F').toUpperCase();
 
               return (
                 <View key={diff.id} style={[styles.diffCard, diff.status !== 'pending' && { borderColor: COLORS.borderSubtle }]}>
@@ -380,17 +396,16 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                     <View style={styles.sourceBadge}>
                       <Text style={styles.sourceBadgeText}>{SOURCE_DISPLAY[diff.sourceType]}</Text>
                     </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      {diff.status === 'pending' && (
-                        <Pressable onPress={() => setEditingId(isEditing ? null : diff.id)}>
-                          <Text style={styles.linkText}>{isEditing ? 'Done' : 'Edit details'}</Text>
-                        </Pressable>
-                      )}
-                    </View>
-                  </View>
-
-                  <View style={styles.rawQuote}>
-                    <Text style={styles.rawQuoteText}>{diff.rawInput}</Text>
+                    <Pressable
+                      style={styles.moreToggleBtn}
+                      onPress={() => toggleExpanded(diff.id)}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: isExpanded }}
+                    >
+                      <Text style={styles.moreToggleText}>
+                        {isExpanded ? 'Less ▴' : 'More ▾'}
+                      </Text>
+                    </Pressable>
                   </View>
 
                   {isEditing ? (
@@ -437,101 +452,136 @@ export const TriageScreen: React.FC<TriageScreenProps> = ({
                           />
                         </View>
                       </View>
+                      <Pressable
+                        style={[styles.secondaryBtn, { alignSelf: 'flex-end', marginTop: 10 }]}
+                        onPress={() => setEditingId(null)}
+                      >
+                        <Text style={styles.secondaryBtnText}>Done editing</Text>
+                      </Pressable>
                     </View>
                   ) : (
-                    <>
-                      <Text style={styles.proposedTitle}>{diff.proposedTitle}</Text>
-                      <Text style={styles.proposedMeta}>
-                        {formatReadableDate(diff.proposedDate)} · {formatTime12h(diff.proposedStartTime)}–
-                        {formatTime12h(diff.proposedEndTime)}
-                        {diff.proposedLocation ? ` · ${diff.proposedLocation}` : ''}
+                    <View style={styles.triageSummaryBlock}>
+                      <Text style={styles.proposedTitle}>
+                        {diff.proposedTitle} — {formatReadableDate(diff.proposedDate)}{' '}
+                        {formatTime12h(diff.proposedStartTime)}
                       </Text>
-                    </>
-                  )}
-
-                  {/* What Changed Preview */}
-                  {targetEvent && diff.status === 'pending' && (
-                    <View style={styles.diffCompareBox}>
-                      <Text style={styles.diffCompareHeader}>What changed (updating {targetEvent.title})</Text>
-                      {(targetEvent.date !== diff.proposedDate ||
-                        targetEvent.startTime !== diff.proposedStartTime ||
-                        targetEvent.endTime !== diff.proposedEndTime) && (
-                        <Text style={styles.diffCompareLine}>
-                          Was {targetEvent.date} {formatTime12h(targetEvent.startTime)}–{formatTime12h(targetEvent.endTime)} →{' '}
-                          <Text style={styles.diffAfter}>
-                            Now {diff.proposedDate} {formatTime12h(diff.proposedStartTime)}–{formatTime12h(diff.proposedEndTime)}
-                          </Text>
-                        </Text>
-                      )}
-                      {targetEvent.location !== diff.proposedLocation && diff.proposedLocation ? (
-                        <Text style={styles.diffCompareLine}>
-                          Place: {targetEvent.location || '(none)'} → <Text style={styles.diffAfter}>{diff.proposedLocation}</Text>
-                        </Text>
-                      ) : null}
-                      {targetEvent.title !== diff.proposedTitle && (
-                        <Text style={styles.diffCompareLine}>
-                          Name: {targetEvent.title} → <Text style={styles.diffAfter}>{diff.proposedTitle}</Text>
-                        </Text>
-                      )}
-                    </View>
-                  )}
-
-                  {diff.proposedChips.length > 0 && (
-                    <View style={[styles.pillRow, { marginTop: 8 }]}>
-                      {diff.proposedChips.map((chip) => (
-                        <View key={chip.id} style={styles.chipBadge}>
-                          <Text style={styles.chipBadgeText}>
-                            {chip.type.toUpperCase()}: {chip.label}
-                          </Text>
+                      <View style={styles.whoRow}>
+                        <View style={styles.whoDot}>
+                          <Text style={styles.whoDotText}>{whoInitial}</Text>
                         </View>
-                      ))}
-                    </View>
-                  )}
-
-                  {diff.status === 'pending' && events.length > 0 && (
-                    <View style={{ marginTop: 10 }}>
-                      <Text style={styles.fieldLabel}>Update an existing plan? (optional)</Text>
-                      <View style={styles.pillRow}>
-                        <Pressable
-                          style={[styles.pill, !selectedTargetId && styles.pillActive]}
-                          onPress={() => setMergeTargets((p) => ({ ...p, [diff.id]: '' }))}
-                        >
-                          <Text style={[styles.pillText, !selectedTargetId && styles.pillTextActive]}>Brand New</Text>
-                        </Pressable>
-                        {events.slice(0, 4).map((ev) => (
-                          <Pressable
-                            key={ev.id}
-                            style={[styles.pill, selectedTargetId === ev.id && styles.pillActive]}
-                            onPress={() => setMergeTargets((p) => ({ ...p, [diff.id]: ev.id }))}
-                          >
-                            <Text style={[styles.pillText, selectedTargetId === ev.id && styles.pillTextActive]}>
-                              {ev.title}
-                            </Text>
-                          </Pressable>
-                        ))}
+                        <Text style={styles.whoLabelText}>{whoLabel}</Text>
                       </View>
                     </View>
                   )}
 
-                  {diff.status === 'pending' ? (
-                    <View style={styles.resolveRow}>
-                      <Pressable style={styles.sageBtn} onPress={() => onResolveDiff(diff, 'approved')}>
-                        <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" />
-                        <Text style={styles.btnWhiteText}>Add to Calendar</Text>
-                      </Pressable>
-                      {selectedTargetId ? (
-                        <Pressable
-                          style={styles.darkBtn}
-                          onPress={() => onResolveDiff(diff, 'merged', selectedTargetId)}
-                        >
-                          <Ionicons name="git-merge-outline" size={15} color="#FFFFFF" />
-                          <Text style={styles.btnWhiteText}>Update Plan</Text>
-                        </Pressable>
+                  {/* Optional diffs, source text, location, chips, and merge target hidden behind More toggle */}
+                  {isExpanded && (
+                    <View style={styles.moreDetailsBox}>
+                      {diff.proposedLocation ? (
+                        <Text style={styles.moreDetailLine}>Where: {diff.proposedLocation}</Text>
                       ) : null}
-                      <Pressable style={styles.secondaryBtn} onPress={() => onResolveDiff(diff, 'dismissed')}>
-                        <Ionicons name="close-circle-outline" size={15} color={COLORS.inkPrimary} />
-                        <Text style={styles.secondaryBtnText}>Skip</Text>
+                      <Text style={styles.moreDetailLine}>
+                        When: {formatReadableDate(diff.proposedDate)} · {formatTime12h(diff.proposedStartTime)}–{formatTime12h(diff.proposedEndTime)}
+                      </Text>
+                      <Text style={styles.moreDetailLine}>Source: &ldquo;{diff.rawInput}&rdquo;</Text>
+
+                      {targetEvent && diff.status === 'pending' && (
+                        <View style={styles.diffCompareBox}>
+                          <Text style={styles.diffCompareHeader}>What changed (updating {targetEvent.title})</Text>
+                          {(targetEvent.date !== diff.proposedDate ||
+                            targetEvent.startTime !== diff.proposedStartTime ||
+                            targetEvent.endTime !== diff.proposedEndTime) && (
+                            <Text style={styles.diffCompareLine}>
+                              Was {targetEvent.date} {formatTime12h(targetEvent.startTime)}–{formatTime12h(targetEvent.endTime)} →{' '}
+                              <Text style={styles.diffAfter}>
+                                Now {diff.proposedDate} {formatTime12h(diff.proposedStartTime)}–{formatTime12h(diff.proposedEndTime)}
+                              </Text>
+                            </Text>
+                          )}
+                          {targetEvent.location !== diff.proposedLocation && diff.proposedLocation ? (
+                            <Text style={styles.diffCompareLine}>
+                              Place: {targetEvent.location || '(none)'} → <Text style={styles.diffAfter}>{diff.proposedLocation}</Text>
+                            </Text>
+                          ) : null}
+                          {targetEvent.title !== diff.proposedTitle && (
+                            <Text style={styles.diffCompareLine}>
+                              Name: {targetEvent.title} → <Text style={styles.diffAfter}>{diff.proposedTitle}</Text>
+                            </Text>
+                          )}
+                        </View>
+                      )}
+
+                      {diff.proposedChips.length > 0 && (
+                        <View style={[styles.pillRow, { marginTop: 6 }]}>
+                          {diff.proposedChips.map((chip) => (
+                            <View key={chip.id} style={styles.chipBadge}>
+                              <Text style={styles.chipBadgeText}>
+                                {chip.type.toUpperCase()}: {chip.label}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+
+                      {diff.status === 'pending' && events.length > 0 && (
+                        <View style={{ marginTop: 6 }}>
+                          <Text style={styles.fieldLabel}>Update an existing plan? (optional)</Text>
+                          <View style={styles.pillRow}>
+                            <Pressable
+                              style={[styles.pill, !selectedTargetId && styles.pillActive]}
+                              onPress={() => setMergeTargets((p) => ({ ...p, [diff.id]: '' }))}
+                            >
+                              <Text style={[styles.pillText, !selectedTargetId && styles.pillTextActive]}>Brand New</Text>
+                            </Pressable>
+                            {events.slice(0, 4).map((ev) => (
+                              <Pressable
+                                key={ev.id}
+                                style={[styles.pill, selectedTargetId === ev.id && styles.pillActive]}
+                                onPress={() => setMergeTargets((p) => ({ ...p, [diff.id]: ev.id }))}
+                              >
+                                <Text style={[styles.pillText, selectedTargetId === ev.id && styles.pillTextActive]}>
+                                  {ev.title}
+                                </Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                        </View>
+                      )}
+                    </View>
+                  )}
+
+                  {diff.status === 'pending' ? (
+                    <View style={styles.oneThumbResolveCol}>
+                      <Pressable
+                        style={styles.fullWidthApproveBtn}
+                        onPress={() =>
+                          selectedTargetId
+                            ? onResolveDiff(diff, 'merged', selectedTargetId)
+                            : onResolveDiff(diff, 'approved')
+                        }
+                        accessibilityRole="button"
+                      >
+                        <Ionicons name="checkmark" size={18} color="#FFFFFF" />
+                        <Text style={styles.fullWidthApproveText}>
+                          {selectedTargetId ? 'Approve Update' : 'Approve'}
+                        </Text>
                       </Pressable>
+                      <View style={styles.quietLinksRow}>
+                        <Pressable
+                          style={styles.quietLinkBtn}
+                          onPress={() => setEditingId(isEditing ? null : diff.id)}
+                          accessibilityRole="button"
+                        >
+                          <Text style={styles.quietLinkText}>{isEditing ? 'Done' : 'Edit'}</Text>
+                        </Pressable>
+                        <Pressable
+                          style={styles.quietLinkBtn}
+                          onPress={() => onResolveDiff(diff, 'dismissed')}
+                          accessibilityRole="button"
+                        >
+                          <Text style={styles.quietLinkText}>Dismiss</Text>
+                        </Pressable>
+                      </View>
                     </View>
                   ) : (
                     <View style={{ marginTop: 8 }}>
@@ -743,5 +793,103 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.sage,
     paddingHorizontal: 12,
     borderRadius: 8,
+  },
+  pendingCountPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: COLORS.amberBg,
+  },
+  pendingCountText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.amberInk,
+  },
+  moreToggleBtn: {
+    minHeight: 44,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+  },
+  moreToggleText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  triageSummaryBlock: {
+    gap: 6,
+    marginBottom: 12,
+  },
+  whoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  whoDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: COLORS.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  whoDotText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  whoLabelText: {
+    fontSize: 14,
+    color: COLORS.inkSecondary,
+    fontWeight: '500',
+  },
+  moreDetailsBox: {
+    backgroundColor: COLORS.canvas,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: 10,
+    padding: 10,
+    gap: 5,
+    marginBottom: 12,
+  },
+  moreDetailLine: {
+    fontSize: 13,
+    color: COLORS.inkSecondary,
+    lineHeight: 18,
+  },
+  oneThumbResolveCol: {
+    gap: 4,
+    marginTop: 4,
+  },
+  fullWidthApproveBtn: {
+    width: '100%',
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: COLORS.sage,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  fullWidthApproveText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  quietLinksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 24,
+  },
+  quietLinkBtn: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quietLinkText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
   },
 });

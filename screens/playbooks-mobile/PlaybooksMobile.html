@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChaosHQ — Family Playbooks (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-light-background pb-24">
+
+    <!-- Contextual Task Header -->
+    <header class="bg-light-surface border-b border-light-outline-variant sticky top-0 z-20">
+      <div class="px-gutter-md h-14 flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-xs">
+          <button type="button" aria-label="Back" class="w-9 h-9 rounded text-light-on-surface-variant hover:bg-light-surface-container-high inline-flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_back</span>
+          </button>
+          <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Family Playbooks</h1>
+        </div>
+        <button type="button" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant text-light-on-surface font-label text-label-md">My Playbooks (0)</button>
+      </div>
+    </header>
+
+    <!-- Main Flow -->
+    <main class="flex-1 px-gutter-md py-gutter-md flex flex-col gap-gutter-md">
+
+      <!-- AI Quick-Start Card -->
+      <section aria-label="AI Playbook Builder" class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-xs">
+          <div class="flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">auto_awesome</span>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Describe or snap a flyer</h2>
+          </div>
+          <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">AI Pre-fill</span>
+        </div>
+
+        <input
+          type="text"
+          value="Soccer Tue/Thu 5pm Oak Park, Sat 9am, Leo &amp; Maya"
+          aria-label="Describe routine"
+          class="w-full h-10 px-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-sm"
+        >
+
+        <div class="grid grid-cols-2 gap-gutter-xs">
+          <button type="button" class="inline-flex items-center justify-center gap-gutter-xs h-10 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-md">
+            <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">photo_camera</span>
+            <span>Snap Flyer</span>
+          </button>
+          <button type="button" class="inline-flex items-center justify-center gap-gutter-xs h-10 rounded bg-light-primary text-light-on-primary font-label text-label-md">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">bolt</span>
+            <span>Build with AI</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Active Setup Preview (School Carpool) -->
+      <section aria-label="Set up School Carpool" class="bg-light-surface-container-lowest border-2 border-light-primary rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between">
+          <div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">1-TAP SETUP · SCHOOL CARPOOL</span>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Oak Ridge Carpool</h2>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">~15 sec</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-xs flex-wrap">
+          <button type="button" class="px-gutter-sm py-gutter-xs rounded-full border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm">Today</button>
+          <button type="button" class="px-gutter-sm py-gutter-xs rounded-full border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm">Tomorrow</button>
+          <button type="button" class="px-gutter-sm py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">Next Mon</button>
+          <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm">2 weeks</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-gutter-xs">
+          <div class="p-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant">
+            <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Drop-off</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums">07:45 AM</span>
+          </div>
+          <div class="p-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant">
+            <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Pick-up</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums">03:15 PM</span>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Riders (tap to toggle)</span>
+            <label class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface">
+              <input type="checkbox" checked class="rounded border-light-outline-variant text-light-primary">
+              <span>Same for PM</span>
+            </label>
+          </div>
+          <div class="flex items-center gap-gutter-xs flex-wrap">
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Maya ✓</span>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Leo ✓</span>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Sam ✓</span>
+            <button type="button" class="px-gutter-sm py-gutter-xs rounded-full border border-dashed border-light-outline text-light-on-surface-variant font-label text-label-sm">+ Add</button>
+          </div>
+        </div>
+
+        <div class="p-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Sharing: <strong class="text-light-primary">Helpers can claim spots</strong></span>
+          <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+        </div>
+      </section>
+
+      <!-- Other 3 Playbook Archetypes -->
+      <section aria-label="More Playbooks" class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Switch Playbook</h2>
+
+        <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-sm flex items-center justify-between gap-gutter-sm">
+          <div>
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Sports Season</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Practices, games, driver &amp; snack spots</p>
+          </div>
+          <button type="button" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant text-light-primary font-label text-label-sm shrink-0">Use →</button>
+        </div>
+
+        <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-sm flex items-center justify-between gap-gutter-sm">
+          <div>
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Care &amp; Handoff Sheets</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Sitter Night, Pet/House, Sick/Snow Day</p>
+          </div>
+          <button type="button" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant text-light-primary font-label text-label-sm shrink-0">Use →</button>
+        </div>
+
+        <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-sm flex items-center justify-between gap-gutter-sm">
+          <div>
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Sign-Ups &amp; Hosting</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Birthday Party, Meal Train</p>
+          </div>
+          <button type="button" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant text-light-primary font-label text-label-sm shrink-0">Use →</button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Sticky Bottom Action Bar (Always Reachable) -->
+    <div class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-light-surface border-t border-light-outline-variant px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm z-20">
+      <div>
+        <span data-design-text-token="label-md" class="block font-label text-label-md text-light-on-surface">20 runs ready</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Magic Link included</span>
+      </div>
+      <button type="button" class="px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg">
+        <span>Create 20 Runs →</span>
+      </button>
+    </div>
+
+  </div>
+</body>
+</html>

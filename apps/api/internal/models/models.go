@@ -96,13 +96,19 @@ type SyncNudgeRecord struct {
 	CreatedAt   string `json:"createdAt" firestore:"createdAt"`
 }
 
-// HouseholdMember represents a signed-in adult or teen in a shared family household.
+// HouseholdMember represents a household participant (Zero-CRM: id, display_name,
+// role, color, and optional auth_uid). Legacy uid/name/email/joinedAt fields are
+// retained for backward compatibility with existing Firestore documents.
 type HouseholdMember struct {
-	UID      string `json:"uid" firestore:"uid"`
-	Name     string `json:"name" firestore:"name"`
-	Email    string `json:"email" firestore:"email"`
-	Role     string `json:"role" firestore:"role"`
-	JoinedAt string `json:"joinedAt" firestore:"joinedAt"`
+	ID          string `json:"id,omitempty" firestore:"id,omitempty"`
+	DisplayName string `json:"display_name,omitempty" firestore:"display_name,omitempty"`
+	Role        string `json:"role" firestore:"role"`
+	Color       string `json:"color,omitempty" firestore:"color,omitempty"`
+	AuthUID     string `json:"auth_uid,omitempty" firestore:"auth_uid,omitempty"`
+	UID         string `json:"uid,omitempty" firestore:"uid,omitempty"`
+	Name        string `json:"name,omitempty" firestore:"name,omitempty"`
+	Email       string `json:"email,omitempty" firestore:"email,omitempty"`
+	JoinedAt    string `json:"joinedAt,omitempty" firestore:"joinedAt,omitempty"`
 }
 
 // Household models a multi-member family hub (up to 6 full members) with a

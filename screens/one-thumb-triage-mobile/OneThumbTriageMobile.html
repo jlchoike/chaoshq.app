@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChaosHQ — One-Thumb Triage (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface-container-lowest text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-light-surface-container-lowest pb-24">
+
+    <!-- Header -->
+    <header class="bg-light-surface-container-lowest border-b border-light-outline-variant sticky top-0 z-20 px-gutter-md h-14 flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-xs">
+        <a href="#week" aria-label="Back to Week" class="w-11 h-11 rounded-full hover:bg-light-surface-container text-light-on-surface inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_back</span>
+        </a>
+        <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Triage</h1>
+      </div>
+      <span data-design-text-token="label-md" class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-md">1 pending</span>
+    </header>
+
+    <!-- Triage Firewall Notice -->
+    <main class="flex-1 px-gutter-md py-gutter-md flex flex-col gap-gutter-md">
+      <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Nothing hits your week until you tap Approve.</p>
+
+      <!-- Single Pending Card: Parsed from SMS -->
+      <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">Parsed from SMS</span>
+          <button
+            type="button"
+            onclick="const m=document.getElementById('triage-more-1'); m.hidden=!m.hidden;"
+            class="min-h-[44px] px-gutter-sm font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface"
+          >
+            More ▾
+          </button>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Ellie Soccer — Tue 5:30 PM</h2>
+          <div class="flex items-center gap-gutter-xs">
+            <span data-design-text-token="label-sm" aria-hidden="true" class="w-6 h-6 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm inline-flex items-center justify-center">E</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Ellie</span>
+          </div>
+        </div>
+
+        <!-- Hidden Extra Fields Behind Subtle More Toggle -->
+        <div id="triage-more-1" hidden class="p-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Where: Oak Ridge Field 2</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Source: "Practice moved to Tue 5:30 PM at Field 2"</span>
+        </div>
+
+        <!-- Large Full-Width Teal Approve + Muted Edit / Dismiss Links -->
+        <div class="flex flex-col gap-gutter-xs">
+          <button type="button" class="w-full min-h-[48px] rounded-md bg-light-secondary text-light-on-secondary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">check</span>
+            <span>Approve</span>
+          </button>
+          <div class="flex items-center justify-center gap-gutter-lg">
+            <button type="button" class="min-h-[44px] px-gutter-md font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface">Edit</button>
+            <button type="button" class="min-h-[44px] px-gutter-md font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface">Dismiss</button>
+          </div>
+        </div>
+      </article>
+
+    </main>
+  </div>
+</body>
+</html>

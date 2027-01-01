@@ -153,13 +153,13 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
           <View style={{ flex: 1 }}>
             <Text style={styles.kicker}>
               {isSignedIn
-                ? 'How do you want to start your week?'
-                : 'Quick Start · Playbooks & Superpowers'}
+                ? 'Quick Start · One-Thumb Family Hub'
+                : 'Quick Start · Preview ChaosHQ'}
             </Text>
             <Text style={styles.subtitle}>
               {isSignedIn
-                ? 'Pick a top Playbook below to build your week, or jump into Paper & Inbox.'
-                : 'Preview a top Playbook, explore Paper & Fridge, or try a zero-login Shared Link.'}
+                ? 'Tap any status pill to claim rides in 1 tap, or drop texts into Triage.'
+                : 'Explore Today & Week, try Paper & Fridge, or open a zero-login Shared Link.'}
             </Text>
           </View>
         </View>
@@ -182,113 +182,6 @@ export const QuickStartOverlay: React.FC<QuickStartOverlayProps> = ({
             )}
           </Pressable>
         </View>
-      </View>
-
-      {/* Section 1: Top 3 Featured Playbooks + Hidden More Ideas */}
-      <View style={styles.sectionBlock}>
-        <View style={styles.sectionHeaderRow}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-            <Ionicons name="sparkles-outline" size={14} color={COLORS.primary} />
-            <Text style={styles.sectionTitle}>TOP 3 PLAYBOOKS</Text>
-          </View>
-          <Pressable onPress={onOpenPlaybooks} style={styles.browseAllBtn}>
-            <Text style={styles.browseAllText}>All Playbooks →</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.playbookGrid}>
-          {featuredPlaybooks.map((tpl) => (
-            <Pressable
-              key={tpl.id}
-              style={styles.playbookCard}
-              onPress={() => onKickstartPlaybook(tpl.id)}
-            >
-              <View style={styles.playbookCardTop}>
-                <View style={styles.playbookIcon}>
-                  <Ionicons
-                    name={tpl.icon as keyof typeof Ionicons.glyphMap}
-                    size={16}
-                    color={COLORS.primary}
-                  />
-                </View>
-                {tpl.badge ? (
-                  <View style={styles.badgePill}>
-                    <Text style={styles.badgePillText}>{tpl.badge}</Text>
-                  </View>
-                ) : null}
-              </View>
-              <Text style={styles.playbookName}>{tpl.name}</Text>
-              <Text style={styles.playbookOutcome}>{tpl.outcome}</Text>
-              <View style={styles.playbookFooter}>
-                <Text style={styles.setupTime}>{tpl.setupTime}</Text>
-                <View style={styles.kickstartRow}>
-                  <Text style={styles.kickstartText}>Start Playbook</Text>
-                  <Ionicons name="arrow-forward" size={12} color={COLORS.primary} />
-                </View>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-
-        {/* Collapsible More Ideas Drawer */}
-        <Pressable
-          style={styles.ideasToggle}
-          onPress={() => setShowMoreIdeas((cur) => !cur)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showMoreIdeas }}
-        >
-          <View style={{ flex: 1, gap: 2 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              <Ionicons name="bulb-outline" size={14} color={COLORS.triage} />
-              <Text style={styles.ideasToggleTitle}>
-                More ideas to organize around ({morePlaybookIdeas.length})
-              </Text>
-            </View>
-            {!showMoreIdeas && (
-              <Text style={styles.ideasPreview} numberOfLines={1}>
-                {morePlaybookIdeas.map((t) => t.name).join(' · ')}
-              </Text>
-            )}
-          </View>
-          <View style={styles.ideasChevronPill}>
-            <Text style={styles.ideasChevronText}>
-              {showMoreIdeas ? 'Hide ideas' : 'Show ideas'}
-            </Text>
-            <Ionicons
-              name={showMoreIdeas ? 'chevron-up' : 'chevron-down'}
-              size={14}
-              color={COLORS.primary}
-            />
-          </View>
-        </Pressable>
-
-        {showMoreIdeas && (
-          <View style={styles.ideasChipsWrap}>
-            {morePlaybookIdeas.map((tpl) => (
-              <Pressable
-                key={tpl.id}
-                style={styles.ideaChip}
-                onPress={() => onKickstartPlaybook(tpl.id)}
-              >
-                <Ionicons
-                  name={tpl.icon as keyof typeof Ionicons.glyphMap}
-                  size={14}
-                  color={COLORS.inkPrimary}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.ideaChipName}>{tpl.name}</Text>
-                  <Text style={styles.ideaChipDesc} numberOfLines={1}>
-                    {tpl.outcome}
-                  </Text>
-                </View>
-                <View style={styles.ideaChipAction}>
-                  <Text style={styles.ideaChipActionText}>Start</Text>
-                  <Ionicons name="arrow-forward" size={11} color={COLORS.primary} />
-                </View>
-              </Pressable>
-            ))}
-          </View>
-        )}
       </View>
 
       {/* Section 2: Other Quick-Start Concepts */}

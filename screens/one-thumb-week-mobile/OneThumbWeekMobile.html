@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChaosHQ — One-Thumb Week + Quick Assign (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface-container-lowest text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-light-surface-container-lowest pb-28">
+
+    <!-- Header: Logo + Readiness Pill + Print Icon -->
+    <header class="bg-light-surface-container-lowest border-b border-light-outline-variant sticky top-0 z-20 px-gutter-md h-14 flex items-center justify-between gap-gutter-sm">
+      <div class="relative h-8 w-32 overflow-hidden shrink-0">
+        <img src="../../uploads/image-239e1e.png" alt="ChaosHQ" class="h-44 w-60 max-w-none absolute -left-5 top-1/2 -translate-y-1/2">
+      </div>
+
+      <div class="flex items-center gap-gutter-xs">
+        <span data-design-text-token="label-md" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-md">
+          <span class="w-2 h-2 rounded-full bg-warning" aria-hidden="true"></span>
+          <span>2 gaps left</span>
+        </span>
+        <button type="button" aria-label="Print weekly fridge sheet" class="w-11 h-11 rounded-full hover:bg-light-surface-container text-light-on-surface inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">print</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Chronological Day-Grouped Week Feed (Only 3 Elements per Card) -->
+    <main class="flex-1 px-gutter-md py-gutter-md flex flex-col gap-gutter-lg">
+
+      <!-- Day Group: Today -->
+      <section class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between">
+          <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Thu, Dec 31</h1>
+          <a href="#triage" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">
+            <span>2 in Triage</span>
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">arrow_forward</span>
+          </a>
+        </div>
+
+        <!-- Card 1: Needs Ride (Amber) -->
+        <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+          <div class="min-w-0 flex-1">
+            <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm text-light-on-surface-variant tabular-nums">3:15 PM</span>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">After-School Pickup</h2>
+          </div>
+          <div class="flex items-center gap-gutter-sm shrink-0">
+            <span data-design-text-token="label-sm" aria-label="Maya" class="w-7 h-7 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm inline-flex items-center justify-center">M</span>
+            <button
+              type="button"
+              onclick="document.getElementById('quick-assign-sheet').hidden=false;"
+              class="min-h-[44px] px-gutter-md rounded-full bg-warning-container text-on-warning-container font-label text-label-md inline-flex items-center"
+            >
+              ? Ride
+            </button>
+          </div>
+        </article>
+
+        <!-- Card 2: Claimed (Teal) -->
+        <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+          <div class="min-w-0 flex-1">
+            <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm text-light-on-surface-variant tabular-nums">5:30 PM</span>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">U10 Soccer Practice</h2>
+          </div>
+          <div class="flex items-center gap-gutter-sm shrink-0">
+            <span data-design-text-token="label-sm" aria-label="Leo" class="w-7 h-7 rounded-full bg-light-tertiary text-light-on-tertiary font-label text-label-sm inline-flex items-center justify-center">L</span>
+            <button
+              type="button"
+              onclick="document.getElementById('quick-assign-sheet').hidden=false;"
+              class="min-h-[44px] px-gutter-md rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-md inline-flex items-center"
+            >
+              Jamie
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <!-- Day Group: Tomorrow -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Fri, Jan 1</h2>
+
+        <!-- Card 3: True Conflict (Red) -->
+        <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+          <div class="min-w-0 flex-1">
+            <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm text-light-on-surface-variant tabular-nums">4:30 PM</span>
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Piano Lesson</h3>
+          </div>
+          <div class="flex items-center gap-gutter-sm shrink-0">
+            <span data-design-text-token="label-sm" aria-label="Maya" class="w-7 h-7 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm inline-flex items-center justify-center">M</span>
+            <button
+              type="button"
+              onclick="document.getElementById('quick-assign-sheet').hidden=false;"
+              class="min-h-[44px] px-gutter-md rounded-full bg-light-error-container text-light-on-error-container font-label text-label-md inline-flex items-center"
+            >
+              ! Conflict
+            </button>
+          </div>
+        </article>
+      </section>
+
+    </main>
+
+    <!-- Quick Assign Bottom Sheet (Shown when tapping any owner/status pill) -->
+    <div id="quick-assign-sheet" hidden class="fixed inset-x-0 bottom-0 max-w-md mx-auto bg-light-surface-container-lowest border-t-2 border-light-outline-variant rounded-t-xl p-gutter-md flex flex-col gap-gutter-sm z-30 shadow-lg">
+      <div class="flex items-center justify-between">
+        <div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-warning">NEEDS RIDE · THU 3:15 PM</span>
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">After-School Pickup (Maya)</h2>
+        </div>
+        <button type="button" onclick="document.getElementById('quick-assign-sheet').hidden=true;" aria-label="Close quick assign" class="w-11 h-11 rounded-full hover:bg-light-surface-container inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">close</span>
+        </button>
+      </div>
+
+      <!-- 1-Tap Claim -->
+      <button type="button" class="w-full min-h-[48px] rounded-md bg-light-secondary text-light-on-secondary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+        <span>I've got it</span>
+      </button>
+
+      <!-- Secondary One-Thumb Actions -->
+      <div class="grid grid-cols-2 gap-gutter-xs">
+        <button type="button" class="min-h-[44px] px-gutter-sm rounded-md bg-light-surface-container text-light-on-surface font-label text-label-md">Split In / Out</button>
+        <button type="button" class="min-h-[44px] px-gutter-sm rounded-md bg-light-surface-container text-light-on-surface font-label text-label-md">Share Ride Link</button>
+      </div>
+    </div>
+
+    <!-- Sticky Bottom Bar: 1-Tap Quick Chips + Magic Bar (+ Add) -->
+    <div class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-light-surface-container-low border-t border-light-outline-variant px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-xs z-20">
+      <div class="flex items-center gap-gutter-xs">
+        <button type="button" class="min-h-[44px] px-gutter-sm rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">Need Ride</button>
+        <button type="button" class="min-h-[44px] px-gutter-sm rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">I Can Drive</button>
+      </div>
+      <button type="button" class="min-h-[44px] px-gutter-md rounded-full bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center gap-gutter-xs shrink-0">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+        <span>Add</span>
+      </button>
+    </div>
+
+  </div>
+</body>
+</html>

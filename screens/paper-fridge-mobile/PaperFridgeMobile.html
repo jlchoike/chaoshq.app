@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChaosHQ — Paper &amp; Fridge (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col pb-24">
+
+    <!-- Shared Mobile Top Bar -->
+    <header class="bg-light-surface border-b border-light-outline-variant sticky top-0 z-20 px-gutter-md h-14 flex items-center justify-between gap-gutter-sm">
+      <div class="relative h-8 w-32 overflow-hidden">
+        <img src="../../uploads/image-239e1e.png" alt="ChaosHQ" class="h-44 w-56 max-w-none absolute -left-4 top-1/2 -translate-y-1/2">
+      </div>
+      <button
+        data-component-id="button-primary"
+        data-component-type="button"
+        data-component-variant="primary"
+        type="button"
+        class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container transition-colors duration-state-change"
+      >
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">login</span>
+        <span data-design-text-token="label-md">Sign in</span>
+      </button>
+    </header>
+
+    <!-- Mobile Paper & Fridge Content -->
+    <main class="flex-1 px-gutter-md py-gutter-md flex flex-col gap-gutter-md">
+
+      <!-- Page Header -->
+      <section class="flex flex-col gap-gutter-xs">
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <h1 data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-light-on-surface">Paper &amp; Fridge</h1>
+          <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-sm">
+            Paper ↔ Digital
+          </span>
+        </div>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+          Keep your wall calendar and fridge sheets in sync with your phone — print a clean weekly Fridge Sheet, or snap a photo of a wall calendar, school schedule, or lunch order.
+        </p>
+      </section>
+
+      <!-- Section 1: Snap Paper Into ChaosHQ -->
+      <section aria-label="Snap Paper Into ChaosHQ" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-title-md text-light-tertiary" aria-hidden="true">document_scanner</span>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Snap Paper Into ChaosHQ</h2>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm">Wall Calendar</span>
+          <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm">School Activity Sheet</span>
+          <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm">Lunch Order</span>
+          <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm">Marked-up Fridge Sheet</span>
+        </div>
+        <button type="button" class="w-full inline-flex items-center justify-center gap-gutter-xs py-gutter-sm px-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-high">
+          <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">photo_camera</span>
+          <span data-design-text-token="label-md">Snap Wall Calendar, Schedule, or Lunch Order</span>
+        </button>
+      </section>
+
+      <!-- Bridge Quick Start Card -->
+      <aside class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-sm flex items-start gap-gutter-sm">
+        <span class="material-symbols-outlined text-title-md text-light-primary shrink-0 mt-0.5" aria-hidden="true">sync_alt</span>
+        <div>
+          <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Keep Your Kitchen in Sync</h3>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+            Print a weekly Fridge Sheet, or snap your wall calendar, activity sheet, or lunch order into Inbox.
+          </p>
+        </div>
+      </aside>
+
+      <!-- Section 2: Print Weekly Fridge Sheet -->
+      <section aria-label="Print Weekly Fridge Sheet" class="flex flex-col gap-gutter-sm">
+        <div>
+          <div class="flex flex-wrap items-center gap-gutter-xs">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Print Weekly Fridge Sheet</h2>
+            <span data-design-text-token="mono-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-mono text-mono-sm">8.5×11" · INK-FRIENDLY</span>
+          </div>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant mt-gutter-xs">
+            Print it → Write with a pen → Snap it back in
+          </p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <button type="button" class="inline-flex items-center justify-center gap-gutter-xs py-gutter-sm px-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-md">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">ios_share</span>
+            <span data-design-text-token="label-md">Share Link</span>
+          </button>
+          <button type="button" class="inline-flex items-center justify-center gap-gutter-xs py-gutter-sm px-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-md">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">print</span>
+            <span data-design-text-token="label-md">Print / PDF</span>
+          </button>
+        </div>
+
+        <!-- Print Preview Mat Framing the Physical Paper Sheet -->
+        <div class="bg-light-surface-container-low border border-dashed border-light-outline-variant rounded-md p-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-sm mb-gutter-sm">
+            <span data-design-text-token="label-sm" class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant">
+              <span class="material-symbols-outlined text-title-md text-light-tertiary" aria-hidden="true">push_pin</span>
+              Pin to fridge · 1-page printout
+            </span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">1/1</span>
+          </div>
+
+          <article class="bg-light-surface-container-lowest border border-light-outline-variant shadow-[0_6px_18px_rgba(11,28,48,0.06)] rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <header class="border-b border-light-outline-variant pb-gutter-sm flex items-center justify-between gap-gutter-sm">
+              <div>
+                <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">MILLER FAMILY</p>
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Dec 28 – Jan 3</h3>
+              </div>
+              <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">1 private hidden</span>
+            </header>
+
+            <div class="divide-y divide-light-outline-variant">
+              <div class="py-gutter-sm flex flex-col gap-gutter-xs">
+                <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Mon, Dec 28</p>
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">8:00 AM · School Drop-off</p>
+                  <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Alex</span>
+                </div>
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">4:00 PM · Piano Lesson</p>
+                  <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">Needs someone</span>
+                </div>
+              </div>
+
+              <div class="py-gutter-sm flex flex-col gap-gutter-xs">
+                <div class="flex items-center gap-gutter-sm">
+                  <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Tue, Dec 29</p>
+                  <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-sm">Today</span>
+                </div>
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">12:00 PM · Hot Lunch: Pizza</p>
+                  <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Ordered</span>
+                </div>
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">5:30 PM · U10 Soccer Practice</p>
+                  <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">Pickup 6:45 open</span>
+                </div>
+              </div>
+            </div>
+
+            <section class="bg-light-surface-container-low border border-light-outline-variant rounded p-gutter-sm flex flex-col gap-gutter-xs">
+              <h4 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Don't Forget</h4>
+              <label class="flex items-center gap-gutter-sm">
+                <input type="checkbox" class="rounded border-light-outline text-light-primary focus:ring-light-primary">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Submit Jan school lunch order · Jamie</span>
+              </label>
+              <label class="flex items-center gap-gutter-sm">
+                <input type="checkbox" class="rounded border-light-outline text-light-primary focus:ring-light-primary">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Pack shin guards &amp; sweatshirt · Jamie</span>
+              </label>
+            </section>
+          </article>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Shared 5-Tab Mobile Bottom Bar (Paper active with print icon) -->
+    <nav aria-label="Mobile navigation" class="fixed bottom-0 inset-x-0 z-20 bg-light-surface border-t border-light-outline-variant px-gutter-sm py-gutter-xs">
+      <div class="grid grid-cols-5 gap-gutter-xs">
+        <a href="#today" class="flex flex-col items-center justify-center py-gutter-xs rounded text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">today</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Today</span>
+        </a>
+        <a href="#week" class="flex flex-col items-center justify-center py-gutter-xs rounded text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">date_range</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Week</span>
+        </a>
+        <a href="#inbox" class="flex flex-col items-center justify-center py-gutter-xs rounded text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">inbox</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Inbox (3)</span>
+        </a>
+        <a href="#paper" aria-current="page" class="flex flex-col items-center justify-center py-gutter-xs rounded text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">print</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Paper</span>
+        </a>
+        <a href="#more" class="flex flex-col items-center justify-center py-gutter-xs rounded text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">more_horiz</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">More</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChaosHQ — Templates &amp; Scan Flyer (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Contextual Mobile Header -->
+    <header class="bg-light-surface border-b border-light-outline-variant sticky top-0 z-20 px-gutter-md h-14 flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <button type="button" aria-label="Close" class="w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container-high inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">close</span>
+        </button>
+        <h1 data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">Templates &amp; Scan</h1>
+      </div>
+      <button type="button" class="px-gutter-md py-gutter-xs rounded border border-light-outline-variant text-light-on-surface font-label text-label-md">
+        <span data-design-text-token="label-md">Done</span>
+      </button>
+    </header>
+
+    <main class="flex-1 px-gutter-md py-gutter-md flex flex-col gap-gutter-md">
+
+      <!-- Mode Switcher -->
+      <div class="grid grid-cols-2 gap-gutter-xs bg-light-surface-container p-gutter-xs rounded-md border border-light-outline-variant">
+        <button
+          id="m-tab-templates"
+          type="button"
+          onclick="document.getElementById('m-panel-templates').hidden=false; document.getElementById('m-panel-scan').hidden=true; this.className='py-gutter-xs px-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-md'; document.getElementById('m-tab-scan').className='py-gutter-xs px-gutter-sm rounded text-light-on-surface-variant font-label text-label-md';"
+          class="py-gutter-xs px-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-md"
+        >
+          <span data-design-text-token="label-md">Templates</span>
+        </button>
+        <button
+          id="m-tab-scan"
+          type="button"
+          onclick="document.getElementById('m-panel-templates').hidden=true; document.getElementById('m-panel-scan').hidden=false; this.className='py-gutter-xs px-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-md'; document.getElementById('m-tab-templates').className='py-gutter-xs px-gutter-sm rounded text-light-on-surface-variant font-label text-label-md';"
+          class="py-gutter-xs px-gutter-sm rounded text-light-on-surface-variant font-label text-label-md"
+        >
+          <span data-design-text-token="label-md">Scan Flyer</span>
+        </button>
+      </div>
+
+      <!-- Templates List -->
+      <section id="m-panel-templates" class="flex flex-col gap-gutter-sm">
+        <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+          <span data-design-text-token="label-sm" class="self-start px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-sm">Weekly Routine</span>
+          <div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">School Week Essentials</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant mt-gutter-xs">Mon–Fri drop-off (8:00 AM), pickup (3:15 PM), and lunchbox reminder.</p>
+          </div>
+          <button type="button" class="w-full py-gutter-xs px-gutter-md rounded bg-light-primary text-light-on-primary font-label text-label-md">
+            <span data-design-text-token="label-md">Add to This Week</span>
+          </button>
+        </article>
+
+        <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+          <span data-design-text-token="label-sm" class="self-start px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Sports</span>
+          <div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Practice + Gear &amp; Pickup</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant mt-gutter-xs">Recurring practice with Drop-off/Pickup roles and gear list.</p>
+          </div>
+          <button type="button" class="w-full py-gutter-xs px-gutter-md rounded border border-light-outline-variant text-light-on-surface font-label text-label-md">
+            <span data-design-text-token="label-md">Use Template</span>
+          </button>
+        </article>
+
+        <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+          <span data-design-text-token="label-sm" class="self-start px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm">Carpool</span>
+          <div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Carpool Rotation</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant mt-gutter-xs">Alternates Jamie, Alex, and Grandma Linda with tag reminder.</p>
+          </div>
+          <button type="button" class="w-full py-gutter-xs px-gutter-md rounded border border-light-outline-variant text-light-on-surface font-label text-label-md">
+            <span data-design-text-token="label-md">Use Template</span>
+          </button>
+        </article>
+      </section>
+
+      <!-- Scan Flyer Panel -->
+      <section id="m-panel-scan" hidden class="bg-light-surface-container-lowest border-2 border-dashed border-light-outline rounded-md p-gutter-lg flex flex-col items-center text-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-display-lg text-light-primary" aria-hidden="true">document_scanner</span>
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Snap or upload a flyer</h2>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Extracts dates, times, and Don't Forget reminders to review.</p>
+        <button type="button" class="w-full py-gutter-sm px-gutter-md rounded bg-light-primary text-light-on-primary font-label text-label-md">
+          <span data-design-text-token="label-md">Take Photo / Choose File</span>
+        </button>
+      </section>
+
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChaosHQ — Magic Link Share View (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface-container-lowest text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col justify-between max-w-md mx-auto bg-light-surface-container-lowest p-gutter-lg gap-gutter-lg">
+
+    <!-- Zero Login, Zero Nav Chrome: Just Brand Mark + Scoped Badge -->
+    <div class="flex items-center justify-between">
+      <div class="relative h-8 w-32 overflow-hidden shrink-0">
+        <img src="../../uploads/image-239e1e.png" alt="ChaosHQ" class="h-44 w-60 max-w-none absolute -left-5 top-1/2 -translate-y-1/2">
+      </div>
+      <span data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">No login needed</span>
+    </div>
+
+    <!-- Single-Task Card: Who, What, When, Where -->
+    <main class="flex-1 flex flex-col justify-center gap-gutter-md">
+      <div class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+        <span data-design-text-token="label-md" class="self-start px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-md">Ride Request</span>
+
+        <div>
+          <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">WHO</span>
+          <p data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Ellie</p>
+        </div>
+
+        <div>
+          <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">WHAT</span>
+          <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Soccer Practice</h1>
+        </div>
+
+        <div>
+          <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">WHEN</span>
+          <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Tue • 5:30 PM – 7:00 PM</p>
+        </div>
+
+        <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+          <div>
+            <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">WHERE</span>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Oak Ridge Field 2</p>
+          </div>
+          <a href="#maps" class="min-h-[44px] px-gutter-md rounded-full bg-light-surface-container text-light-primary font-label text-label-md inline-flex items-center gap-gutter-xs shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">map</span>
+            <span>Open in Maps</span>
+          </a>
+        </div>
+      </div>
+    </main>
+
+    <!-- Two Large One-Thumb Buttons -->
+    <div class="flex flex-col gap-gutter-sm">
+      <button type="button" class="w-full min-h-[52px] rounded-md bg-light-secondary text-light-on-secondary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+        <span>Got it — I'm on it!</span>
+      </button>
+      <button type="button" class="w-full min-h-[48px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant font-label text-label-lg">
+        Can't make this one
+      </button>
+    </div>
+
+  </div>
+</body>
+</html>

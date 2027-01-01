@@ -80,6 +80,11 @@ paths:
   /v1/intake:
     post:
       summary: Submit sms_paste, photo_upload, paper_snapshot, or ics_poll into Triage Firewall
+      description: >
+        Routes routine text parsing to gemini-3.5-flash-lite with invisible scenario-aware defaults
+        (sports, school, appointment/medical, general/family) and falls back to a pending raw-text
+        TriageDiff (confidence 0.0) on parse error or timeout. Never mutates Google Calendar/Tasks
+        until explicitly approved.
       security:
         - HouseholdAuth: []
       requestBody:
@@ -147,6 +152,27 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    HouseholdMember:
+      description: >
+        Minimal Zero-CRM household participant schema. Never stores emails, phone numbers,
+        or birthdays; contact lookup is delegated to the native OS Share Sheet.
+      type: object
+      required: [id, display_name, role, color]
+      properties:
+        id:
+          type: string
+        display_name:
+          type: string
+        role:
+          type: string
+          enum: [admin, member]
+        color:
+          type: string
+          description: Hex color token for participant initial avatar
+        auth_uid:
+          type: string
+          nullable: true
+          description: Optional Firebase Auth UID for signed-in household adults/teens
     SharedEventProjection:
       description: Phase 2 zero-login projection strictly stripping Google IDs, private_busy blocks, and internal tasks
       type: object

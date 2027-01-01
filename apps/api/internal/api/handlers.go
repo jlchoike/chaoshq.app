@@ -255,7 +255,7 @@ func (s *Server) handleIntakeSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sourceType := normalizeChannelToSourceType(body.Channel)
-	parsed := intake.ParseRawIntakeAt(raw, sourceType, s.Timezone, s.now())
+	parsed := intake.ParseIntakeTextWithFallback(r.Context(), s.Vision, raw, sourceType, s.Timezone, s.now())
 
 	diff := models.TriageDiff{
 		OwnerID:           uid,
@@ -304,7 +304,7 @@ func (s *Server) handleIntakeParse(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sourceType := normalizeChannelToSourceType(body.SourceType)
-	parsed := intake.ParseRawIntakeAt(body.RawInput, sourceType, s.Timezone, s.now())
+	parsed := intake.ParseIntakeTextWithFallback(r.Context(), s.Vision, body.RawInput, sourceType, s.Timezone, s.now())
 	writeJSON(w, http.StatusOK, map[string]any{"parsed": parsed})
 }
 

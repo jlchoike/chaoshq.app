@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChaosHQ — Add or Edit Plan (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Mobile Task Flow Header -->
+    <header class="bg-light-surface border-b border-light-outline-variant sticky top-0 z-20 px-gutter-md h-14 flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-xs">
+        <a href="#today" aria-label="Back to Today" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container-high">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">close</span>
+        </a>
+        <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Add a Plan</h1>
+      </div>
+      <div class="flex items-center gap-gutter-xs">
+        <a href="#playbooks" class="px-gutter-sm py-gutter-xs rounded text-light-primary font-label text-label-sm">Playbooks →</a>
+        <button type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container">
+          <span data-design-text-token="label-md">Save</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Single-Column Mobile Form (3 Visible Steps) -->
+    <main class="flex-1 px-gutter-md py-gutter-md flex flex-col gap-gutter-md">
+
+      <!-- Core 3-Step Card -->
+      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md">
+        <!-- Step 1 -->
+        <div class="flex flex-col gap-gutter-xs">
+          <label for="m-plan-title" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">1. What is it?</label>
+          <input id="m-plan-title" type="text" value="U10 Soccer Practice Tue 5:30 PM" class="rounded border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-light-primary">
+        </div>
+
+        <!-- Step 2 -->
+        <div class="flex flex-col gap-gutter-xs pt-gutter-sm border-t border-light-outline-variant">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">2. When?</span>
+          <div class="flex flex-wrap items-center gap-gutter-xs">
+            <button type="button" aria-pressed="true" class="px-gutter-sm py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-sm"><span data-design-text-token="label-sm">Today</span></button>
+            <button type="button" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm"><span data-design-text-token="label-sm">Tomorrow</span></button>
+            <button type="button" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm"><span data-design-text-token="label-sm">Next Mon</span></button>
+            <input type="text" aria-label="Start time" value="5:30 PM" class="w-24 rounded border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm tabular-nums">
+          </div>
+        </div>
+
+        <!-- Step 3 -->
+        <div class="flex flex-col gap-gutter-xs pt-gutter-sm border-t border-light-outline-variant">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">3. Who's going?</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Owner: You</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-gutter-xs">
+            <button type="button" aria-pressed="true" class="px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm"><span data-design-text-token="label-sm">Maya ✓</span></button>
+            <button type="button" aria-pressed="true" class="px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm"><span data-design-text-token="label-sm">Leo ✓</span></button>
+            <button type="button" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm"><span data-design-text-token="label-sm">Jamie</span></button>
+            <button type="button" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm"><span data-design-text-token="label-sm">Alex</span></button>
+            <button type="button" class="px-gutter-sm py-gutter-xs rounded-full border border-dashed border-light-outline text-light-on-surface-variant font-label text-label-sm"><span data-design-text-token="label-sm">+ Helper</span></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Collapsible Optional Details -->
+      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+        <button
+          type="button"
+          onclick="const p=document.getElementById('m-optional-details'); p.hidden=!p.hidden;"
+          class="w-full p-gutter-md flex items-center justify-between gap-gutter-sm text-left"
+        >
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Add place, driver spots, repeat, or prep</span>
+          <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+        </button>
+
+        <div id="m-optional-details" hidden class="p-gutter-md border-t border-light-outline-variant bg-light-surface-container-low flex flex-col gap-gutter-sm">
+          <input type="text" placeholder="Where (e.g., Northville Park Field 4)" class="rounded border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm">
+          <div class="flex flex-wrap gap-gutter-xs">
+            <button type="button" class="px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Drop-off: You</button>
+            <button type="button" class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">Pickup: Needs someone</button>
+          </div>
+        </div>
+      </section>
+
+      <button type="button" class="w-full py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container">
+        <span data-design-text-token="label-lg">Save Plan</span>
+      </button>
+
+    </main>
+  </div>
+</body>
+</html>

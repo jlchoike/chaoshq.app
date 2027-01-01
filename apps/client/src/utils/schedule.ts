@@ -107,3 +107,82 @@ export function isWithinQuietHours(nowHHMM: string, quietStart: string, quietEnd
   }
   return nowHHMM >= quietStart || nowHHMM <= quietEnd;
 }
+
+function toMinutes(hhmm: string): number {
+  const m = (hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return -1;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+/**
+ * Returns true when another event on the same date genuinely overlaps in time
+ * (true double-booking, the only push notification trigger).
+ */
+export function hasEventConflict(target: HouseholdEvent, allEvents: HouseholdEvent[]): boolean {
+  const s1 = toMinutes(target.startTime);
+  const e1 = toMinutes(target.endTime);
+  if (s1 < 0 || e1 <= s1) return false;
+  return allEvents.some((other) => {
+    if (other.id === target.id || other.date !== target.date) return false;
+    const s2 = toMinutes(other.startTime);
+    const e2 = toMinutes(other.endTime);
+    if (s2 < 0 || e2 <= s2) return false;
+    return s1 < e2 && s2 < e1;
+  });
+}
+
+const PARTICIPANT_PALETTE = ['#0037B0', '#8E004B', '#006A63', '#4F46E5'] as const;
+
+/**
+ * Computes the tiny circular kid/participant initial dot shown on collapsed
+ * mobile event cards (e.g., M for Maya, L for Leo).
+ */
+export function getParticipantBadge(ev: HouseholdEvent): {
+  initial: string;
+  name: string;
+  color: string;
+} {
+  const name =
+    ev.participants?.find((p) => p.trim()) ||
+    ev.riders?.find((r) => r.riding)?.name ||
+    ev.riders?.[0]?.name ||
+    ev.title.trim() ||
+    'F';
+  const clean = name.trim();
+  const initial = (clean[0] || 'F').toUpperCase();
+  let hash = 0;
+  for (let i = 0; i < clean.length; i += 1) {
+    hash = (hash * 31 + clean.charCodeAt(i)) % PARTICIPANT_PALETTE.length;
+  }
+  return {
+    initial,
+    name: clean,
+    color: PARTICIPANT_PALETTE[Math.abs(hash) % PARTICIPANT_PALETTE.length],
+  };
+}
+
+export type OwnerPillKind = 'conflict' | 'needs_ride' | 'claimed';
+
+/**
+ * Resolves the single tappable owner/status pill for collapsed mobile cards:
+ * - Red (`! Conflict`): true double-booking
+ * - Amber (`? Ride`): unassigned ride/logistics gap
+ * - Teal (`Jamie` / owner): claimed owner
+ */
+export function getEventOwnerPillStatus(
+  ev: HouseholdEvent,
+  allEvents: HouseholdEvent[]
+): { kind: OwnerPillKind; label: string; ownerName: string } {
+  const claimedChip = ev.logisticsChips.find((c) => c.claimed && c.assignee.trim());
+  const ownerName = (ev.planOwner || claimedChip?.assignee || '').trim();
+  const hasOpenRideOrChip = ev.logisticsChips.some((c) => !c.claimed);
+
+  if (hasEventConflict(ev, allEvents)) {
+    return { kind: 'conflict', label: '! Conflict', ownerName };
+  }
+  if (hasOpenRideOrChip || !ownerName) {
+    return { kind: 'needs_ride', label: '? Ride', ownerName };
+  }
+  const firstWord = ownerName.split(/\s+/)[0] || ownerName;
+  return { kind: 'claimed', label: firstWord, ownerName };
+}

@@ -609,6 +609,33 @@ function AuthenticatedApp() {
             contacts={household.contacts}
             householdMembers={household.householdMembers}
             currentUserName={household.user?.displayName || ''}
+            pendingTriageCount={pendingTriageCount}
+            onJumpToTriage={() => setActiveTab('triage')}
+            onIngestRaw={household.ingestRaw}
+            onCreateRideShareLink={async (ev) => {
+              if (!household.user) return '/share/demo';
+              try {
+                const token = await household.user.getIdToken();
+                const res = await fetch('/v1/magic-links', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({
+                    label: ev.title,
+                    permission: 'claim_logistics',
+                    groupTag: ev.groupTag || '',
+                    expiresInDays: 7,
+                  }),
+                });
+                if (!res.ok) return null;
+                const body = (await res.json()) as { sharePath?: string };
+                return body.sharePath || null;
+              } catch {
+                return null;
+              }
+            }}
             onOpenContacts={openContacts}
             onQuickSaveContact={(name) =>
               household.createContact({ name, role: 'other', phone: '', email: '', notes: '' })
@@ -632,7 +659,6 @@ function AuthenticatedApp() {
             onClearAllTasks={household.clearAllTasks}
             onPushEventToCalendar={household.requestPushEventToCalendar}
             onPushTaskToGoogleTasks={household.requestPushTaskToGoogleTasks}
-            onOpenPlaybooks={() => openPlaybooks()}
             onScanPhoto={household.ingestPhoto}
             onToast={showToast}
           />
